@@ -17,7 +17,7 @@ loki.relabel "opnsense" {
 }
 local.file_match "logs" {
   path_targets = [
-    {__path__ = "/var/log/ngfw-zeek/*/*.log", job = "zeek"},
+    {__path__ = "/var/log/ngfw-zeek/*.log", job = "zeek"},
     {__path__ = "/var/log/squid/access.log", job = "squid"},
   ]
 }

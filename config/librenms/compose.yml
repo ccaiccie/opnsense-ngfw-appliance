@@ -1,0 +1,42 @@
+name: ngfw-librenms
+x-librenms-common: &common
+  image: ${LIBRENMS_IMAGE:?Set the official LibreNMS image digest}
+  cap_add: [NET_RAW]
+  environment: &librenms_env
+    TZ: UTC
+    DB_HOST: db
+    DB_NAME: librenms
+    DB_USER: librenms
+    DB_PASSWORD: ${DB_PASSWORD:?Create a unique password}
+    DB_TIMEOUT: 60
+    REDIS_HOST: redis
+    CACHE_DRIVER: redis
+    SESSION_DRIVER: redis
+  volumes: [librenms-data:/data]
+  depends_on: [db, redis]
+  restart: unless-stopped
+services:
+  db:
+    image: ${MARIADB_IMAGE:?Set the official MariaDB image digest}
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
+      MARIADB_DATABASE: librenms
+      MARIADB_USER: librenms
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Create a unique password}
+    volumes: [db-data:/var/lib/mysql]
+    restart: unless-stopped
+  redis:
+    image: ${REDIS_IMAGE:?Set the official Redis image digest}
+    restart: unless-stopped
+  web:
+    <<: *common
+    ports: ['127.0.0.1:8080:8000']
+  poller:
+    <<: *common
+    environment:
+      <<: *librenms_env
+      SIDECAR_DISPATCHER: '1'
+      DISPATCHER_NODE_ID: ngfw-poller
+volumes:
+  librenms-data: {}
+  db-data: {}

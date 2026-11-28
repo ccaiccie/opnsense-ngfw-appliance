@@ -1,0 +1,15 @@
+[Unit]
+Description=Local OPNsense NetFlow collector
+After=ngfw-firewall.service
+Requires=ngfw-firewall.service
+[Service]
+StateDirectory=ngfw-flow
+User=ngfw-flow
+Group=ngfw-flow
+ExecStart=/usr/bin/nfcapd -b 10.77.10.2 -p 2055 -w /var/lib/ngfw-flow -t 60
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+[Install]
+WantedBy=multi-user.target
