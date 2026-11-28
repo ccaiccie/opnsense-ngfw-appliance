@@ -1,0 +1,213 @@
+{
+  "schemaVersion": 39,
+  "title": "NGFW appliance | security and health",
+  "uid": "ngfw-appliance",
+  "timezone": "utc",
+  "refresh": "30s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Collector health",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ngfw_prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "expr": "up",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Appliance LAN throughput (bytes/s)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ngfw_prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "expr": "rate(node_network_receive_bytes_total{device=\"ngfw-lan0\"}[1m])",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Firewall decisions",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"opnsense\",app=\"filterlog\"}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Suricata alerts",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"opnsense\",app=\"suricata\"}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Unbound DNS",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"opnsense\",app=\"unbound\"}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Zeek protocol and connection events",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\"}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Squid URL decisions",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"squid\"}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Appliance root filesystem available",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ngfw_prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "expr": "node_filesystem_avail_bytes{mountpoint=\"/\"}",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

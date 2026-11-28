@@ -1,0 +1,17 @@
+# Read by Ubuntu Server's Subiquity installer from the installation medium.
+# No unattended storage layout is supplied.
+autoinstall:
+  version: 1
+  interactive-sections:
+    - network
+    - storage
+    - identity
+  refresh-installer:
+    update: false
+  apt:
+    geoip: false
+    fallback: offline-install
+  ssh:
+    install-server: false
+  late-commands:
+    - [bash, /cdrom/ngfw/install-payload.sh, /target, /cdrom/ngfw]

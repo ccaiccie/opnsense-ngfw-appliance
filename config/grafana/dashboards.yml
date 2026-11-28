@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: NGFW
+    orgId: 1
+    folder: NGFW
+    type: file
+    disableDeletion: true
+    options:
+      path: /var/lib/grafana/ngfw-dashboards

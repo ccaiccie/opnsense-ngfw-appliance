@@ -4,12 +4,14 @@ loki.source.syslog "opnsense" {
     address = "10.77.10.2:1514"
     protocol = "tcp"
     syslog_format = "rfc5424"
+    use_incoming_timestamp = true
     labels = {job = "opnsense"}
   }
-  forward_to = [loki.relabel.opnsense.receiver]
+  relabel_rules = loki.relabel.opnsense.rules
+  forward_to = [loki.write.local.receiver]
 }
 loki.relabel "opnsense" {
-  forward_to = [loki.write.local.receiver]
+  forward_to = []
   rule {
     source_labels = ["__syslog_message_app_name"]
     target_label = "app"

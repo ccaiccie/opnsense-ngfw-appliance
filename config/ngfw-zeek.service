@@ -6,7 +6,7 @@ Requires=ngfw-firewall.service
 Type=simple
 LogsDirectory=ngfw-zeek
 WorkingDirectory=/var/log/ngfw-zeek
-ExecStart=/opt/zeek/bin/zeek -i ngfw-lan0 local LogAscii::use_json=T
+ExecStart=/opt/zeek/bin/zeek -i ngfw-lan0 /etc/ngfw/zeek/ngfw.zeek
 User=ngfw-sensor
 Group=ngfw-sensor
 UMask=0027
