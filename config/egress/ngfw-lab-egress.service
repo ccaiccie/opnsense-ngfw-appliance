@@ -1,0 +1,15 @@
+[Unit]
+Description=Dedicated Hyper-V lab WAN egress (outbound IPv4 only)
+Requires=ngfw-firewall.service
+After=network-online.target ngfw-firewall.service
+Conflicts=ngfw-internet-dhcp.service
+ConditionHost=ngfw-build
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/ngfw/lab-egress.sh
+Restart=on-failure
+RestartSec=8
+
+[Install]
+WantedBy=multi-user.target
