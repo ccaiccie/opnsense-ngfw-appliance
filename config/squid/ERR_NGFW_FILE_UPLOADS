@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request blocked | TechToHire NGFW</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,sans-serif;background:#f1f5f9;color:#182432}
+body{margin:0;padding:3rem 1.25rem}
+main{max-width:38rem;margin:3rem auto;background:white;border:1px solid #d9e2ec;border-top:5px solid #b54708;border-radius:16px;padding:2rem;box-shadow:0 12px 32px #253b5512}
+.brand{color:#334e68;font-size:.85rem;font-weight:700;letter-spacing:.10em;text-transform:uppercase}
+h1{margin:.6rem 0;font-size:2.25rem}
+p,dd{line-height:1.55}
+dl{margin:1.4rem 0;background:#fff7ed;border-radius:10px;padding:1rem}
+dt{font-weight:700;margin:.25rem 0}
+dd{margin:0 0 .55rem}
+small{color:#52606d}
+</style>
+</head>
+<body><main>
+<p class="brand">TechToHire · NGFW Lab</p>
+<h1>Request blocked</h1>
+<p>This site is allowed, but the upload section is blocked by the lab’s web policy.</p>
+<dl><dt>Policy</dt><dd>Lab Web Policy</dd><dt>Category</dt><dd>File Uploads</dd><dt>Result</dt><dd>HTTP 403 Forbidden</dd></dl>
+<p>You can still visit <a href="/docs/">the allowed documentation page</a>. If you need upload access, ask your lab administrator to review this policy.</p>
+<small>This is an intentional lab policy test, not a malware warning.</small>
+</main></body></html>
