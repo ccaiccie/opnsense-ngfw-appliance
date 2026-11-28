@@ -3,7 +3,7 @@
   "title": "NGFW | Zeek Logs",
   "description": "Directional connection Sankey plus parsed LAN-side Zeek DNS, TLS, HTTP, and connection events.",
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "refresh": "30s",
   "time": {
     "from": "now-2h",
@@ -50,12 +50,12 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Start with the Sankey: sources are on the left, destinations are on the right, and thicker links mean more Zeek connection records in the selected time range. The companion chart gives exact counts. Use the DNS, TLS, HTTP, and connection tables below to investigate and match the Zeek UID for records from the same connection. DNS and web traffic usually have different UIDs; correlate those by client IP and time. Zeek observes traffic, not policy enforcement."
+        "content": "Choose **Log type** to update the **Sankey**, **Counts** chart and **Raw Zeek records** together. Source IPs are on the left, destinations on the right. Thicker links mean more records of the selected type. Choose **conn** for connection counts; **dns**, **ssl**, and **http** count DNS, TLS, and HTTP events. The four parsed tables below stay visible for side-by-side investigation. Match the Zeek UID for records from the same connection, or use client IP and time to trace DNS to web traffic."
       }
     },
     {
       "id": 7,
-      "title": "Top 20 source → destination pairs | Sankey",
+      "title": "Top 20 source → destination pairs | Sankey (${log_type:text})",
       "type": "netsage-sankey-panel",
       "gridPos": {
         "x": 0,
@@ -63,7 +63,7 @@
         "w": 24,
         "h": 15
       },
-      "description": "Source/originator on the left; destination/responder on the right. Link width represents Zeek connection records, not bytes or packets, over the selected dashboard time range. Hover for the count.",
+      "description": "Source on the left and destination on the right. Link width is the number of Zeek records for the selected log type and time range. conn counts connection records; other types count their own events, not connections, bytes, or packets.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -74,7 +74,7 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "topk(20, sum by (source_ip, destination_ip) (count_over_time({job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} | json source_ip=\"[\\\"id.orig_h\\\"]\", destination_ip=\"[\\\"id.resp_h\\\"]\" | __error__=\"\" | source_ip!=\"\" | destination_ip!=\"\" [$__range])))",
+          "expr": "topk(20, sum by (source_ip, destination_ip) (count_over_time({job=\"zeek\",filename=~\".*/${log_type:regex}([.][0-9][0-9:.-]*)?[.]log\"} | json source_ip=\"[\\\"id.orig_h\\\"]\", destination_ip=\"[\\\"id.resp_h\\\"]\" | __error__=\"\" | source_ip!=\"\" | destination_ip!=\"\" [$__range])))",
           "queryType": "instant",
           "maxLines": 100,
           "refId": "A"
@@ -91,7 +91,7 @@
         "iteration": 8,
         "nodeColor": "dark-blue",
         "monochrome": false,
-        "valueField": "Connections"
+        "valueField": "Records"
       },
       "transformations": [
         {
@@ -119,8 +119,8 @@
             "renameByName": {
               "source_ip": "Source IP",
               "destination_ip": "Destination IP",
-              "Value": "Connections",
-              "Value #A": "Connections"
+              "Value": "Records",
+              "Value #A": "Records"
             }
           }
         }
@@ -128,7 +128,7 @@
     },
     {
       "id": 8,
-      "title": "Top 20 endpoint pairs | Counts",
+      "title": "Top 20 endpoint pairs | Counts (${log_type:text})",
       "type": "barchart",
       "gridPos": {
         "x": 0,
@@ -136,7 +136,7 @@
         "w": 24,
         "h": 12
       },
-      "description": "Plugin-free ranking for the same directional Zeek connections. Counts show log records, not unique hosts, bytes, or packets.",
+      "description": "Plugin-free ranking for the same log type, direction and time range as the Sankey.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -147,7 +147,7 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "topk(20, sum by (endpoint_pair) (count_over_time({job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} | json source_ip=\"[\\\"id.orig_h\\\"]\", destination_ip=\"[\\\"id.resp_h\\\"]\" | __error__=\"\" | source_ip!=\"\" | destination_ip!=\"\" | label_format endpoint_pair=\"{{.source_ip}} → {{.destination_ip}}\" [$__range])))",
+          "expr": "topk(20, sum by (endpoint_pair) (count_over_time({job=\"zeek\",filename=~\".*/${log_type:regex}([.][0-9][0-9:.-]*)?[.]log\"} | json source_ip=\"[\\\"id.orig_h\\\"]\", destination_ip=\"[\\\"id.resp_h\\\"]\" | __error__=\"\" | source_ip!=\"\" | destination_ip!=\"\" | label_format endpoint_pair=\"{{.source_ip}} → {{.destination_ip}}\" [$__range])))",
           "queryType": "instant",
           "maxLines": 100,
           "refId": "A"
@@ -196,8 +196,8 @@
             },
             "renameByName": {
               "endpoint_pair": "Endpoint pair",
-              "Value": "Connections",
-              "Value #A": "Connections"
+              "Value": "Records",
+              "Value #A": "Records"
             }
           }
         },
@@ -206,7 +206,7 @@
           "options": {
             "sort": [
               {
-                "field": "Connections",
+                "field": "Records",
                 "desc": true
               }
             ]
@@ -734,18 +734,18 @@
     "list": [
       {
         "name": "log_type",
-        "label": "Raw log type",
+        "label": "Log type",
         "type": "custom",
         "query": "dns,ssl,http,conn",
         "current": {
-          "text": "dns",
-          "value": "dns"
+          "value": "conn",
+          "text": "conn"
         },
         "options": [
           {
             "text": "dns",
             "value": "dns",
-            "selected": true
+            "selected": false
           },
           {
             "text": "ssl",
@@ -760,7 +760,7 @@
           {
             "text": "conn",
             "value": "conn",
-            "selected": false
+            "selected": true
           }
         ],
         "multi": false,
