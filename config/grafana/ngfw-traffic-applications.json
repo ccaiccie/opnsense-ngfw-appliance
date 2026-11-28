@@ -1,0 +1,333 @@
+{
+  "schemaVersion": 39,
+  "version": 1,
+  "id": null,
+  "uid": "ngfw-traffic-applications",
+  "title": "NGFW | Traffic & Applications",
+  "description": "Cross-check host interface counters against Zeek-observed application activity. NetFlow is a separate, pending dashboard feed.",
+  "style": "light",
+  "tags": [
+    "NGFW"
+  ],
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Read first",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 2,
+      "title": "How to read this dashboard",
+      "description": "Scope and reading guide.",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Start here:** Choose a UTC incident window, identify the LAN RX/TX change, then open a Zeek row to inspect source, destination and the application protocol. NIC counters include all traffic on the interface; log counts cover only what Zeek observed. No samples means unknown, not zero."
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "Volume and activity",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 4,
+      "title": "LAN interface throughput",
+      "description": "Receive and transmit directions as measured by the Linux host on its LAN interface. Not an OPNsense transfer counter.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ngfw_prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "editorMode": "code",
+          "expr": "rate(node_network_receive_bytes_total{job=\"appliance\",device=\"ngfw-lan0\"}[5m])",
+          "legendFormat": "LAN receive",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "editorMode": "code",
+          "expr": "rate(node_network_transmit_bytes_total{job=\"appliance\",device=\"ngfw-lan0\"}[5m])",
+          "legendFormat": "LAN transmit",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "min": 0,
+          "noValue": "No samples",
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Zeek application event counts",
+      "description": "Rolling five-minute log record counts. HTTP events and TLS handshakes are not byte counts or unique sessions.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/http[.]log\"}[5m]))",
+          "legendFormat": "HTTP records / 5 min",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/ssl[.]log\"}[5m]))",
+          "legendFormat": "TLS records / 5 min",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "Application detail",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 7,
+      "title": "Zeek HTTP",
+      "description": "Decoded HTTP transaction logs. Expand an event to inspect method, host, status and client when present.",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"zeek\",filename=~\".*/http[.]log\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Zeek TLS",
+      "description": "TLS handshake metadata when visible; does not decrypt payload or reveal HTTPS paths.",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"zeek\",filename=~\".*/ssl[.]log\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Flow records | Grafana feed pending",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 10,
+      "title": "NetFlow collector view (pending wiring)",
+      "description": "Reserved for validated collector records. Appliance NetFlow export and persistence do not automatically create a Loki stream. No data is not proof of no traffic.",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"netflow\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    }
+  ],
+  "templating": {
+    "list": []
+  }
+}

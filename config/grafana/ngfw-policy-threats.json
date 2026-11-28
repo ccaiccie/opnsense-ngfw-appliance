@@ -1,0 +1,326 @@
+{
+  "schemaVersion": 39,
+  "version": 1,
+  "id": null,
+  "uid": "ngfw-policy-threats",
+  "title": "NGFW | Policy & Threats",
+  "description": "Inspect rule decisions, DNS activity, IDS events and proxy decisions with independent source selectors.",
+  "style": "light",
+  "tags": [
+    "NGFW"
+  ],
+  "timezone": "utc",
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Read first",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 2,
+      "title": "How to read this dashboard",
+      "description": "Scope and reading guide.",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Start here:** Check the source you expect from the action you took. A rule must log to appear in filterlog; Unbound query detail requires query logging. Compare timestamps and client/destination before linking multiple events. Missing records do not establish that traffic was allowed, blocked or inspected."
+      }
+    },
+    {
+      "id": 3,
+      "type": "row",
+      "title": "Firewall and resolver",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 4,
+      "title": "OPNsense firewall decisions",
+      "description": "Packet-filter records only. Expand lines to examine rule, interface, action and tuple; not every firewall decision is logged.",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"filterlog\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Unbound resolver logs",
+      "description": "DNS service events only. DNS query rows depend on resolver logging; do not confuse missing query rows with no DNS traffic.",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"unbound\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "Detection and proxy",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 7,
+      "title": "Suricata security events",
+      "description": "Suricata records forwarded from OPNsense. An alert does not imply prevention; confirm the action and IPS mode.",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"suricata\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Squid HTTP proxy decisions",
+      "description": "File-backed Squid access records, including disposition codes when present. Not an inventory of all traffic or encrypted URL paths.",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"squid\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Events over time",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 10,
+      "title": "Policy and detection events / 5 min",
+      "description": "Count of Loki entries, not security incidents. Absent streams remain absent.",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"}[5m]))",
+          "legendFormat": "Firewall",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"}[5m]))",
+          "legendFormat": "Unbound",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"suricata\"}[5m]))",
+          "legendFormat": "Suricata",
+          "queryType": "range"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"squid\"}[5m]))",
+          "legendFormat": "Squid",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "noValue": "No samples",
+          "custom": {
+            "spanNulls": false,
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ],
+  "templating": {
+    "list": []
+  }
+}

@@ -19,7 +19,7 @@ if [[ ! -f /var/lib/ngfw-grafana/admin-password ]]; then
   chmod 0640 /var/lib/ngfw-grafana/admin-password
 fi
 install -d -m 0755 /var/lib/grafana/ngfw-dashboards
-install -m 0644 "$c/grafana/ngfw-dashboard.json" /var/lib/grafana/ngfw-dashboards/
+install -m 0644 "$c"/grafana/ngfw-*.json /var/lib/grafana/ngfw-dashboards/
 install -m 0644 "$c/grafana/dashboards.yml" /etc/grafana/provisioning/dashboards/ngfw.yml
 install -m 0644 "$c/grafana/ngfw-datasources.yml" /etc/grafana/provisioning/datasources/ngfw.yml
 install -m 0644 "$c/grafana/grafana-lab.ini" /etc/grafana/grafana.ini
@@ -27,6 +27,8 @@ install -m 0644 "$c/prometheus/prometheus.yml" /etc/prometheus/prometheus.yml
 printf 'ARGS="--web.listen-address=127.0.0.1:9090 --storage.tsdb.retention.time=7d --storage.tsdb.retention.size=3GB"\n' > /etc/default/prometheus
 printf 'ARGS="--web.listen-address=127.0.0.1:9100"\n' > /etc/default/prometheus-node-exporter
 install -m 0644 "$c/loki/config.yml" /etc/loki/config.yml
+install -d -m 0755 /etc/systemd/system/loki.service.d
+printf '[Service]\nStateDirectory=loki\nStateDirectoryMode=0750\n' > /etc/systemd/system/loki.service.d/ngfw-state.conf
 install -m 0644 "$c/alloy/config.alloy" /etc/alloy/config.alloy
 install -d -m 0755 /etc/ngfw/zeek
 install -m 0644 "$c/zeek/ngfw.zeek" /etc/ngfw/zeek/ngfw.zeek
@@ -35,9 +37,9 @@ promtool check config /etc/prometheus/prometheus.yml
 loki -config.file=/etc/loki/config.yml -verify-config
 alloy validate /etc/alloy/config.alloy
 systemctl daemon-reload
-systemctl start prometheus-node-exporter prometheus loki grafana-server alloy ngfw-flow ngfw-zeek
+systemctl restart prometheus-node-exporter prometheus loki grafana-server alloy ngfw-flow ngfw-zeek
 for uri in http://127.0.0.1:3100/ready http://127.0.0.1:9090/-/ready http://127.0.0.1:3000/api/health; do
-  for n in $(seq 1 45); do curl -fsS "$uri" && break; [[ $n -lt 45 ]] || exit 3; sleep 1; done
+  for n in $(seq 1 600); do curl -fsS "$uri" && break; [[ $n -lt 600 ]] || exit 3; sleep 1; done
   printf '\n'
 done
 systemctl is-active prometheus-node-exporter prometheus loki grafana-server alloy ngfw-flow ngfw-zeek
