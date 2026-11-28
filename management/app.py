@@ -13,7 +13,9 @@ import os
 import re
 import secrets
 import ssl
+import stat
 import subprocess
+import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from .model import Candidates, Conflict, SECTIONS, parse_profile
 from .apply_adapter import rpc
+from .audit import emit as audit
 
 PROBES = (
     ("OPNsense HTTPS", "10.77.10.1", 443, "/", {200, 301, 302, 303}),
@@ -35,6 +38,7 @@ PROBES = (
 MAX_POST = 65536
 TTL = 1800
 ASSET = Path(__file__).with_name("style.css")
+PORTALS = (("opnsense", "OPNsense"), ("grafana", "Grafana"), ("librenms", "LibreNMS"))
 UNITS = (
     ("Suricata / Unbound", None),
     ("Squid proxy", "squid.service"),
@@ -56,6 +60,69 @@ def protect(path, data):
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as out:
         json.dump(data, out)
+
+
+def valid_username(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9_.-]{0,31}", value, re.ASCII):
+        raise ValueError("Username must start with a lowercase letter and contain up to 32 lowercase letters, digits, dots, dashes or underscores.")
+    return value
+
+
+def read_verifier(path, *, legacy=False):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o077) or info.st_size > 1024:
+        raise ValueError("Expected a private, regular verifier file.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    expected = {"salt", "verifier"} if legacy else {"username", "salt", "verifier", "must_change_password"}
+    if not isinstance(data, dict) or set(data) != expected:
+        raise ValueError("Expected a password-only legacy verifier." if legacy else "No valid username-bound verifier. If upgrading, stop the old console and use --migrate-verifier --username NAME.")
+    if not isinstance(data["salt"], str) or not re.fullmatch(r"[0-9a-f]{32}", data["salt"]) or not isinstance(data["verifier"], str) or not re.fullmatch(r"[0-9a-f]{64}", data["verifier"]):
+        raise ValueError("Invalid PBKDF2 verifier record.")
+    if not legacy:
+        valid_username(data["username"])
+        if type(data["must_change_password"]) is not bool:
+            raise ValueError("Invalid password change policy.")
+    return data
+
+
+def migrate_verifier(path, username):
+    username = valid_username(username)
+    data = read_verifier(path, legacy=True)
+    replace_verifier(path, {"username": username, "must_change_password": True, **data})
+
+
+def replace_verifier(path, data):
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix=".verifier-", dir=path.parent, delete=False) as out:
+        staged = Path(out.name)
+        try:
+            json.dump(data, out)
+            out.flush()
+            os.fsync(out.fileno())
+        except BaseException:
+            out.close()
+            staged.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
+def portal_url(value):
+    if not value or len(value) > 500 or any(ord(c) < 33 or ord(c) > 126 for c in value) or "\\" in value or "?" in value or "#" in value:
+        raise ValueError("Use a plain HTTPS URL without spaces, query, or fragment.")
+    url = urlsplit(value)
+    if url.scheme != "https" or not url.hostname or url.username is not None or url.password is not None or "%" in url.netloc or (url.port is not None and url.port < 1):
+        raise ValueError("Use an HTTPS host and optional port/path, with no embedded credentials.")
+    host = url.hostname
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if len(host) > 253 or ":" in host or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", x) for x in host.rstrip(".").split(".")):
+            raise ValueError("Invalid portal hostname.")
+    if not re.fullmatch(r"/[A-Za-z0-9._~/-]*", url.path or "/") or any(s in (".","..") for s in url.path.split("/")):
+        raise ValueError("Use an ordinary HTTPS path without escapes or dot segments.")
+    return value
 
 
 def health_probe(item, pin):
@@ -101,9 +168,13 @@ def unit_probe(item):
 
 
 class Console:
-    def __init__(self, state, password_verifier, pin="", tls=False, public_host="", local_units=False, adapter_socket=None):
+    def __init__(self, state, password_verifier, pin="", tls=False, public_host="", local_units=False, adapter_socket=None, *, username, portals=None, auth_path=None, must_change_password=False):
         self.db = Candidates(state)
         self.verifier = password_verifier
+        self.username = valid_username(username)
+        self.auth_path = auth_path
+        self.must_change_password = must_change_password
+        self.portals = {k: portal_url(v) for k, v in (portals or {}).items() if k in dict(PORTALS)}
         self.pin = pin
         self.tls = tls
         self.public_host = public_host
@@ -126,10 +197,12 @@ class Console:
                     victim = min(self.sessions, key=lambda k: (self.sessions[k]["admin"], self.sessions[k]["until"]))
                     self.sessions.pop(victim)
                 token = secrets.token_urlsafe(32)
-                self.sessions[token] = {"csrf": secrets.token_urlsafe(32), "admin": admin, "until": now + (TTL if admin else 300)}
+                self.sessions[token] = {"csrf": secrets.token_urlsafe(32), "admin": admin,
+                                        "restricted": admin and self.must_change_password,
+                                        "until": now + (TTL if admin else 300)}
             return token, self.sessions.get(token)
 
-    def verify(self, password):
+    def verify(self, username, password):
         with self.lock:
             now = time.monotonic()
             self.attempts = [t for t in self.attempts if t > now - 60]
@@ -137,7 +210,29 @@ class Console:
                 return None
             self.attempts.append(now)
         salt, expected = self.verifier
-        return len(password) <= 256 and hmac.compare_digest(derive(password, salt), expected)
+        user_ok = hmac.compare_digest(username.encode(), self.username.encode())
+        pass_ok = len(password) <= 256 and hmac.compare_digest(derive(password, salt), expected)
+        return user_ok and pass_ok
+
+    def change_password(self, token, password):
+        with self.lock:
+            _, session = self.session(token)
+            if not session or not session["admin"] or not self.must_change_password or self.auth_path is None:
+                raise ValueError("Reauthenticate before changing the password.")
+            if not 16 <= len(password) <= 256 or len(set(password)) < 8:
+                raise ValueError("Use at least 16 characters with at least eight distinct characters.")
+            old_salt, old_hash = self.verifier
+            if hmac.compare_digest(derive(password, old_salt), old_hash):
+                raise ValueError("Choose a different password.")
+            salt = secrets.token_bytes(16)
+            verifier = derive(password, salt)
+            replace_verifier(self.auth_path, {"username":self.username, "salt":salt.hex(),
+                             "verifier":verifier.hex(), "must_change_password":False})
+            self.verifier = (salt, verifier)
+            self.must_change_password = False
+            self.sessions.clear()
+            self.attempts.clear()
+            audit("auth.password.rotate", "changed", self.username)
 
     def health(self):
         with self.health_lock:
@@ -188,6 +283,19 @@ def html_page(title, content):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{escape(title)} · NGFW Console</title><link rel="stylesheet" href="/style.css">
 </head><body>{content}</body></html>"""
+
+
+def portals_panel(portals):
+    cards = []
+    for slug, title in PORTALS:
+        href = portals.get(slug)
+        if href:
+            action = f'<a href="{escape(href)}" target="_blank" rel="noopener noreferrer">Open {title} ↗</a><small>Uses its own login.</small>'
+        else:
+            detail = "SNMP polling is not verified." if slug == "librenms" else "No approved HTTPS shortcut configured."
+            action = f"<span>Unavailable</span><small>{detail}</small>"
+        cards.append(f"<article><strong>{title}</strong>{action}</article>")
+    return '<section class="card" id="portals"><h2>Portals</h2><p>Open an approved native console in a new tab.</p><div class="health">'+"".join(cards)+"</div></section>"
 
 
 def apply_panel(app, csrf, revision):
@@ -269,9 +377,22 @@ class Handler(BaseHTTPRequestHandler):
 <h1>Management console</h1><p>Sign in to review the lab and stage a configuration candidate.</p>
 <p class="error" role="alert">{escape(note)}</p><form action="/login" method="post">
 <input type="hidden" name="csrf" value="{session['csrf']}">
+<label for="username">Username</label><input name="username" id="username" maxlength="32" autocomplete="username" autocapitalize="none" required>
 <label for="password">Console password</label><input type="password" name="password" id="password" maxlength="256" autocomplete="current-password" required>
 <button type="submit">Sign in</button></form></main>""")
         self.send(code, page, cookies=self.cookie(token, seconds=300))
+
+    def rotation(self, session, note="", code=200):
+        csrf = escape(session["csrf"])
+        page = html_page("Change password", f"""<main class="login"><div class="brand">NGFW / APPLIANCE</div>
+<h1>Change your password</h1><p>Set a new password before opening the console. You will sign in again after the change.</p>
+<p class="error" role="alert">{escape(note)}</p><form action="/change-password" method="post">
+<input type="hidden" name="csrf" value="{csrf}">
+<label for="new-password">New password</label><input type="password" name="new_password" id="new-password" minlength="16" maxlength="256" autocomplete="new-password" required>
+<label for="repeat-password">Repeat new password</label><input type="password" name="repeat_password" id="repeat-password" minlength="16" maxlength="256" autocomplete="new-password" required>
+<small>Use at least 16 characters with at least eight distinct characters.</small><button>Change password</button></form>
+<form action="/logout" method="post"><input type="hidden" name="csrf" value="{csrf}"><button class="quiet">Sign out</button></form></main>""")
+        self.send(code, page)
 
     def dashboard(self, session, rev=None, raw=None, errors=None, status=200, notice=""):
         head = self.app.db.head()
@@ -290,7 +411,7 @@ class Handler(BaseHTTPRequestHandler):
                         p[key] = raw.get(key, [""])[0] == "on"
             p["management_rules"] = [{"interface": a, "source": b} for a, b in zip(raw.get("mgmt_interface", []), raw.get("mgmt_source", []))]
         csrf = escape(session["csrf"])
-        nav = "".join(f'<a href="#{slug}">{escape(label)}</a>' for slug, label, _, _ in SECTIONS)
+        nav = '<a href="#portals">Portals</a>'+"".join(f'<a href="#{slug}">{escape(label)}</a>' for slug, label, _, _ in SECTIONS)
         health = "".join(f'<article><strong>{escape(r["name"])}</strong><span>{escape(r["state"])}</span><small>{escape(r["detail"])}</small></article>' for r in self.app.health())
         errmap = dict(errors or [])
         if errmap:
@@ -317,6 +438,7 @@ class Handler(BaseHTTPRequestHandler):
 <section class="launch card"><div class="kicker">LAB CONFIGURATION · REVISION {row['revision']}</div>
 <h2>Review before applying</h2><p>Saving a candidate never changes a backend. The optional adapter reports its own management-only apply state. Use native configuration and rollback workflows for all other settings.</p><p>{escape(notice)}</p>
 <a href="/export/{row['revision']}">Export this candidate (JSON)</a> · <a href="/">Latest candidate</a></section>
+{portals_panel(self.app.portals)}
 <section class="health" aria-label="HTTP endpoint health">{health}</section>
 <details class="card"><summary>Candidate access preview and rollback safety</summary><table><thead><tr><th>Ingress</th><th>Allowed source</th><th>Policy</th></tr></thead><tbody>{preview}</tbody></table><p>Default deny is a proposal, not evidence of applied access. Keep a separate, authenticated hypervisor/serial console and an existing management session. Back up the real policy, verify the management path from a second session, and use the native rollback if access fails. Restoring a candidate does not restore any backend.</p></details>
 {apply_panel(self.app, csrf, row["revision"])}
@@ -334,6 +456,8 @@ class Handler(BaseHTTPRequestHandler):
         _, session = self.who()
         if not session or not session["admin"]:
             return self.login()
+        if session["restricted"]:
+            return self.rotation(session, code=200 if self.path == "/" else 403)
         if self.path.startswith("/export/"):
             row = self.app.db.get(int(self.path.rsplit("/", 1)[1]))
             if not row:
@@ -346,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.host_ok():
             return self.send(421, "Unexpected Host.", "text/plain")
-        if self.path not in ("/login", "/logout", "/save", "/restore", "/apply-access", "/confirm-access", "/rollback-access"):
+        if self.path not in ("/login", "/logout", "/change-password", "/save", "/restore", "/apply-access", "/confirm-access", "/rollback-access"):
             return self.send(404)
         length = self.headers.get("Content-Length", "")
         if self.headers.get("Transfer-Encoding") or len(self.headers.get_all("Content-Length") or []) != 1 or self.headers.get_content_type() != "application/x-www-form-urlencoded" or not re.fullmatch(r"[0-9]{1,6}", length) or not 0 < int(length) <= MAX_POST:
@@ -363,12 +487,13 @@ class Handler(BaseHTTPRequestHandler):
         if not session or not hmac.compare_digest(session["csrf"].encode(), one("csrf").encode()):
             return self.send(403, "Session or CSRF verification failed.", "text/plain")
         if self.path == "/login":
-            valid = self.app.verify(one("password"))
-            if not valid:
-                return self.login("Too many attempts. Wait one minute." if valid is None else "Incorrect password.", 429 if valid is None else 401)
             with self.app.lock:
-                self.app.sessions.pop(token, None)
-            new_token, _ = self.app.session("", create=True, admin=True)
+                valid = self.app.verify(one("username"), one("password"))
+                if valid:
+                    self.app.sessions.pop(token, None)
+                    new_token, _ = self.app.session("", create=True, admin=True)
+            if not valid:
+                return self.login("Too many attempts. Wait one minute." if valid is None else "Incorrect username or password.", 429 if valid is None else 401)
             return self.send(303, cookies=self.cookie(new_token), location="/")
         if not session["admin"]:
             return self.send(403, "Authentication required.", "text/plain")
@@ -376,6 +501,21 @@ class Handler(BaseHTTPRequestHandler):
             with self.app.lock:
                 self.app.sessions.pop(token, None)
             return self.send(303, cookies=self.cookie("", seconds=0), location="/")
+        if session["restricted"]:
+            if self.path != "/change-password":
+                return self.rotation(session, code=403)
+            password = one("new_password")
+            if not hmac.compare_digest(password.encode(), one("repeat_password").encode()):
+                return self.rotation(session, "Passwords do not match.", 422)
+            try:
+                self.app.change_password(token, password)
+            except ValueError as err:
+                return self.rotation(session, str(err), 422)
+            except OSError:
+                return self.rotation(session, "Could not save the new password. Check the appliance console.", 503)
+            return self.send(303, cookies=self.cookie("", seconds=0), location="/")
+        if self.path == "/change-password":
+            return self.send(403, "Password change is not required for this session.", "text/plain")
         if self.path in ("/apply-access", "/confirm-access", "/rollback-access"):
             if self.app.adapter_socket is None:
                 return self.send(503, "Apply adapter is not configured.", "text/plain")
@@ -393,11 +533,19 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 request = {"op":"rollback", "revision":revision}
             try:
-                rpc(self.app.adapter_socket, request)
+                result = rpc(self.app.adapter_socket, request)
             except OSError:
                 return self.dashboard(session, rev=revision, errors=[("access","Apply adapter unavailable. Check the rescue console.")], status=503)
             except ValueError as err:
                 return self.dashboard(session, rev=revision, errors=[("access",str(err))], status=422)
+            action, expected, outcome = {
+                "apply": ("start", "pending", "pending"),
+                "confirm": ("confirm", "applied", "applied"),
+                "rollback": ("rollback", "rolled-back", "rolled_back"),
+            }[request["op"]]
+            revision_matches = result.get({"apply":"pending_revision", "confirm":"confirmed_revision"}.get(request["op"])) == revision
+            if result.get("state") == expected and (request["op"] == "rollback" or revision_matches):
+                audit(f"management.trial.{action}", outcome, self.app.username, revision)
             return self.send(303, location=f"/revision/{revision}")
         note = one("note").strip()
         if not (1 <= len(note) <= 240) or not note.isprintable():
@@ -420,6 +568,7 @@ class Handler(BaseHTTPRequestHandler):
             revision = self.app.db.save(parent, profile, note)
         except Conflict as error:
             return self.dashboard(session, errors=[("revision", str(error))], status=409)
+        audit("candidate.restore" if self.path == "/restore" else "candidate.save", "draft", self.app.username, revision)
         self.send(303, location=f"/revision/{revision}")
 
 
@@ -427,13 +576,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--state-dir", required=True, type=Path, help="Private state directory outside the source checkout.")
     ap.add_argument("--port", default=8744, type=int)
-    ap.add_argument("--init", action="store_true", help="Prompt for a new console-only password; does not start a listener.")
+    setup = ap.add_mutually_exclusive_group()
+    setup.add_argument("--init", action="store_true", help="Prompt for a one-install bootstrap password; does not start a listener.")
+    setup.add_argument("--migrate-verifier", action="store_true", help="Bind a legacy password verifier to a chosen username and require rotation; stop the old service first.")
+    ap.add_argument("--username", help="Explicit local account name, required for --init and --migrate-verifier.")
     ap.add_argument("--opnsense-pin", default="", help="SHA-256 fingerprint of the verified lab certificate, without colons.")
     ap.add_argument("--cert", type=Path, help="Optional locally supplied TLS certificate.")
     ap.add_argument("--key", type=Path)
     ap.add_argument("--presentation-host", default="", help="Explicit HTTPS host:port accepted for a management-only TLS pass-through.")
     ap.add_argument("--local-units", action="store_true", help="Read status for fixed Ubuntu service names; never changes them.")
     ap.add_argument("--apply-adapter", action="store_true", help="Use the separately installed Linux management-only trial adapter.")
+    for slug, name in PORTALS:
+        ap.add_argument(f"--portal-{slug}", type=portal_url, help=f"Operator-approved HTTPS shortcut for {name}.")
     args = ap.parse_args()
     if (args.cert is None) != (args.key is None):
         ap.error("provide both --cert and --key")
@@ -453,6 +607,20 @@ def main():
     if os.name == "posix" and state.stat().st_mode & 0o077:
         ap.error("state directory must not be accessible to group/other (chmod 700)")
     auth = state / "password-verifier.json"
+    if args.init or args.migrate_verifier:
+        try:
+            valid_username(args.username)
+        except ValueError as err:
+            ap.error(str(err))
+    elif args.username is not None:
+        ap.error("--username belongs to offline --init or --migrate-verifier only")
+    if args.migrate_verifier:
+        try:
+            migrate_verifier(auth, args.username)
+        except (OSError, ValueError) as err:
+            ap.error(f"Migration refused: {err}")
+        print("Legacy password verifier preserved. Username bound; password rotation required at next login. No listener started.")
+        return
     if args.init:
         if auth.exists():
             ap.error("verifier already exists; initialization does not replace it")
@@ -460,13 +628,17 @@ def main():
         if not 16 <= len(password) <= 256 or password != getpass.getpass("Repeat password: "):
             ap.error("password length or confirmation failed")
         salt = secrets.token_bytes(16)
-        protect(auth, {"salt": salt.hex(), "verifier": derive(password, salt).hex()})
+        protect(auth, {"username":args.username, "salt":salt.hex(), "verifier":derive(password, salt).hex(), "must_change_password":True})
         print("Console credential initialized. No network listener started.")
         return
     if not auth.is_file():
         ap.error("use --init first")
-    cred = json.loads(auth.read_text(encoding="utf-8"))
-    console = Console(state/"candidates.sqlite", (bytes.fromhex(cred["salt"]), bytes.fromhex(cred["verifier"])), pin, bool(args.cert), args.presentation_host, args.local_units, Path("/run/ngfw-management/apply.sock") if args.apply_adapter else None)
+    try:
+        cred = read_verifier(auth)
+    except (OSError, ValueError) as err:
+        ap.error(str(err))
+    portals = {key: getattr(args, "portal_"+key) for key, _ in PORTALS if getattr(args, "portal_"+key)}
+    console = Console(state/"candidates.sqlite", (bytes.fromhex(cred["salt"]), bytes.fromhex(cred["verifier"])), pin, bool(args.cert), args.presentation_host, args.local_units, Path("/run/ngfw-management/apply.sock") if args.apply_adapter else None, username=cred["username"], portals=portals, auth_path=auth, must_change_password=cred["must_change_password"])
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     srv.console = console
     if args.cert:

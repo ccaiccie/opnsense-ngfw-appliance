@@ -5,11 +5,21 @@ The console organizes proposed settings for Management Access, OPNsense routing 
 From the project root, as a dedicated unprivileged user, choose a private directory outside this checkout:
 
 ```sh
-python3 -m management.app --state-dir "$HOME/.ngfw-management" --init
+python3 -m management.app --state-dir "$HOME/.ngfw-management" --init --username admin
 python3 -m management.app --state-dir "$HOME/.ngfw-management"
 ```
 
 Visit http://127.0.0.1:8744/ from that host. Stdlib only (Python 3.10+). The console binds only to IPv4 loopback. Do not add wildcard binding, public ingress, or an automatic apply route. For a separately controlled TLS pass-through, use a locally supplied certificate and key with `--cert`, `--key`, and (if required) exact `--presentation-host NAME:PORT`. The console accepts only that Host (or the local Host), does not trust forwarded headers, and only marks cookies Secure when it has its own TLS. Gate any non-loopback path by source and interface. State stores a salted PBKDF2 verifier and candidate/audit history; protect the directory and never put keys, passwords or device credentials in candidate fields or notes. Sessions are in-memory and expire after 30 minutes.
+
+`--init` is an offline/local provisioning step, not a service invocation. Choose a unique, strong, per-installation bootstrap password at the hidden prompt. No shared password or username is implicit. The first authenticated session is restricted to password change and sign-out. Set a different password (16–256 characters and at least eight distinct characters), confirm it, and sign in again. A successful change atomically replaces the verifier and invalidates every prior session; the requirement remains cleared after restart.
+
+To upgrade a former password-only installation, stop the old service and run the following as the same unprivileged console service account, against its **existing** protected state directory. It preserves the PBKDF2 salt and hash without asking for or printing any password. It refuses already migrated or malformed records and starts no listener. Restart the updated console only after the installer finishes; the selected username is `admin`, with the same per-installation bootstrap password until the operator changes it:
+
+```sh
+python3 -B -m management.app --state-dir "$HOME/.ngfw-management" --migrate-verifier --username admin
+```
+
+At startup the operator may add links using `--portal-opnsense https://firewall.example.test/`, `--portal-grafana https://grafana.example.test/`, and `--portal-librenms https://monitoring.example.test/`. These are fixed browser shortcuts to separately authorized HTTPS consoles, never server-side probes or editable candidate settings. The links open in new tabs and do not carry this console's credentials. Leave an unavailable service unset; LibreNMS is not evidence of verified SNMP polling.
 
 Health probes neither use user-entered addresses nor follow redirects. OPNsense's fixed lab HTTPS probe requires `--opnsense-pin` with a SHA-256 leaf fingerprint previously verified through the trusted console. This verifies the TLS peer before it sends the HTTP request; do not derive the pin from an untrusted connection. Grafana, Loki, Prometheus and LibreNMS probes use fixed loopback addresses and check HTTP status only. Healthy is not evidence that every data feed works. Use native OPNsense GUI to inspect/apply firewall/DNS/IPS; Grafana Explore to confirm telemetry; LibreNMS to verify actual SNMP polling; service-specific workflows for the other settings.
 
@@ -53,3 +63,29 @@ Default off. The adapter is restricted to the isolated Ubuntu appliance **previe
 5. Confirmed revisions persist independently of the browser's candidate history. A later change requires another trial. To back out mid-trial from the root console, use `python3 -B -m management.apply_adapter rollback`; to restore a historical applied policy after confirmation, stage its saved rules as a new candidate and run a new controlled trial. Restoring a candidate alone does not alter live policy.
 
 The tests cover the GUI's HTTP controls and adapter policy generation/validation/state machine with a fake runner. They do not invoke nft, enable a guest listener, or verify kernel ingress filtering. Before using the adapter, run a separate lab acceptance test of real IPv4/IPv6 rules, timeout, restart recovery, existing TCP removal, and preservation of rescue access.
+
+## Management audit logs
+
+The console emits one JSON event per line to stdout (the service journal under
+systemd). The fixed `ngfw-management-audit.v1` schema has `schema`, an RFC 3339
+UTC `timestamp`, `actor` (configured local username, or `system`/`rescue` for
+adapter-generated recovery events), `revision` (integer, or null for password
+rotation), `action`, and `result`. Collect the console and optional adapter
+units separately in Alloy and send their journals to Loki. Filter in Grafana
+on `schema` before using the action/result fields; do not add revision or actor
+as high-cardinality stream labels.
+
+| Action | Result | Meaning |
+| --- | --- | --- |
+| `candidate.save`, `candidate.restore` | `draft` | Candidate saved to the revision database; nothing applied |
+| `management.trial.start` | `pending` | Adapter installed a temporary management policy |
+| `management.trial.confirm` | `applied` | Adapter persisted the confirmed policy |
+| `management.trial.rollback` | `rolled_back` | Adapter restored the previous confirmed policy; revision identifies the cancelled trial |
+| `management.trial.rollback` | `rollback_error` | Adapter recovery failed; investigate via the protected rescue console |
+| `auth.password.rotate` | `changed` | New verifier stored and sessions revoked |
+
+Events omit passwords, session and CSRF tokens, confirmation codes, notes,
+request bodies, URLs and IPs. Free-form audit notes stay in the local
+revision database. Journal delivery is best effort, not a durable or
+tamper-proof audit trail. These events do not substitute for the native
+firewall, DNS, inspection, proxy and flow logs.

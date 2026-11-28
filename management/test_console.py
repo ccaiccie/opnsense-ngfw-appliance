@@ -1,15 +1,19 @@
 import html
 import http.client
+import io
 import json
 import re
+import secrets
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import urlencode
 
-from .app import Console, Handler, derive
+from .app import Console, Handler, derive, migrate_verifier, portal_url, protect, read_verifier
 from .model import Candidates, Conflict, default_profile, parse_profile, validate_rule_rows
 
 
@@ -24,6 +28,14 @@ def representative_fields(revision=0):
 
 
 class Validation(unittest.TestCase):
+    def test_portal_validation(self):
+        for href in ("https://grafana.example.test:443/d/lab", "https://[2001:db8::4]/"):
+            self.assertEqual(portal_url(href),href)
+        for href in ("javascript:alert(1)", "http://example.test/", "https://a:b@example.test/", "https://example.test/?secret=abc",
+                     "https://example.test/%2e%2e/", "https://example.test:65536/", "https://example.test/ a", "//example.test"):
+            with self.subTest(href=href), self.assertRaises(ValueError):
+                portal_url(href)
+
     def test_access_rules(self):
         self.assertEqual(validate_rule_rows([("lan", "192.0.2.9"), ("wan", "192.0.2.9/32"), ("lan", "2001:db8:0::5")]),
                          [{"interface":"lan","source":"192.0.2.9/32"},{"interface":"wan","source":"192.0.2.9/32"},{"interface":"lan","source":"2001:db8::5/128"}])
@@ -54,9 +66,10 @@ class HTTP(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
-        cls.password = "integration test password, not a default"
+        cls.password = secrets.token_urlsafe(32)
         salt = bytes(range(16))
-        app = Console(Path(cls.directory.name)/"test.sqlite", (salt, derive(cls.password,salt)))
+        app = Console(Path(cls.directory.name)/"test.sqlite", (salt, derive(cls.password,salt)), username="admin",
+                      portals={"opnsense":"https://firewall.example.test/", "grafana":"https://grafana.example.test/d/lab"})
         # Stub health only. All routing, auth, forms, and persistence are real HTTP.
         app.health = lambda: [{"name":"Test probe","state":"Not configured","detail":"Test fixture"}]
         cls.server = ThreadingHTTPServer(("127.0.0.1",0),Handler)
@@ -90,6 +103,21 @@ class HTTP(unittest.TestCase):
         return html.unescape(re.search(r'name="csrf" value="([^"]+)"',body).group(1))
 
     def test_session_and_candidate_round_trip(self):
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            self.session_and_candidate_round_trip()
+        events = [json.loads(line) for line in stream.getvalue().splitlines()]
+        self.assertEqual([(e["action"], e["result"], e["revision"]) for e in events],
+                         [("candidate.save","draft",1), ("candidate.restore","draft",2),
+                          ("management.trial.start","pending",1), ("management.trial.confirm","applied",1),
+                          ("management.trial.rollback","rolled_back",1)])
+        for event in events:
+            self.assertEqual(set(event), {"schema", "timestamp", "action", "result", "revision", "actor"})
+            self.assertEqual(event["schema"], "ngfw-management-audit.v1")
+            self.assertRegex(event["timestamp"], r"^\d{4}-\d\d-\d\dT.*Z$")
+            self.assertEqual(event["actor"], "admin")
+
+    def session_and_candidate_round_trip(self):
         self.assertEqual(self.request("/",host="wrong.example")[0],421)
         self.assertIn("Sign in",self.request("/export/0")[1])
         code,body,cookie,_=self.request("/")
@@ -98,12 +126,19 @@ class HTTP(unittest.TestCase):
         cookie=cookie.split(";")[0]
         self.assertEqual(self.request("/login",{"csrf":"bad","password":self.password},cookie)[0],403)
         self.assertEqual(self.request("/login",{"csrf":self.token(body),"password":self.password},cookie,origin="http://other.example")[0],403)
-        code,_,logged,_=self.request("/login",{"csrf":self.token(body),"password":self.password},cookie)
+        bad,body,fresh,_=self.request("/login",{"csrf":self.token(body),"username":"wrong","password":self.password},cookie)
+        self.assertEqual(bad,401)
+        self.assertIn("Incorrect username or password",body)
+        cookie=fresh.split(";")[0]
+        code,_,logged,_=self.request("/login",{"csrf":self.token(body),"username":"admin","password":self.password},cookie)
         self.assertEqual(code,303)
         logged=logged.split(";")[0]
         self.assertNotEqual(cookie,logged)
         _,dash,_,_=self.request("/",cookie=logged)
         self.assertIn("Deny management",dash)
+        self.assertIn("https://grafana.example.test/d/lab",dash)
+        self.assertIn("https://firewall.example.test/",dash)
+        self.assertIn("SNMP polling is not verified",dash)
         payload=representative_fields()
         payload["csrf"]=self.token(dash)
         invalid = dict(payload, mgmt_source=["0.0.0.0/0","2001:db8::5"])
@@ -122,8 +157,78 @@ class HTTP(unittest.TestCase):
         code,_,_,loc=self.request("/restore",{"csrf":payload["csrf"],"source_revision":"0","parent":"1","note":"External review finished"},logged)
         self.assertEqual((code,loc),(303,"/revision/2"))
         self.assertEqual(json.loads(self.request("/export/2",cookie=logged)[1])["profile"]["management_rules"],[])
+        app = self.server.console
+        app.adapter_socket = "test-only"
+        action_data = {"csrf":payload["csrf"], "revision":"1", "ack":"on", "code":"CONFIRMATION_SECRET"}
+        try:
+            with patch("management.app.rpc", side_effect=[ValueError("rejected"), OSError("status unavailable"),
+                       {"state":"pending","pending_revision":1},
+                       {"state":"applied","confirmed_revision":1}, {"state":"rolled-back"}]):
+                self.assertEqual(self.request("/apply-access", action_data, logged)[0],422)
+                for endpoint in ("/apply-access", "/confirm-access", "/rollback-access"):
+                    self.assertEqual(self.request(endpoint, action_data, logged)[0],303)
+        finally:
+            app.adapter_socket = None
         self.assertEqual(self.request("/logout",{"csrf":payload["csrf"]},logged)[0],303)
         self.assertIn("Sign in",self.request("/",cookie=logged)[1])
+
+    def test_legacy_migration_rotation_and_restart(self):
+        d=Path(self.directory.name)
+        verifier_path=d/"password-verifier.json"
+        salt=bytes(range(16))
+        digest=derive(self.password,salt)
+        protect(verifier_path,{"salt":salt.hex(),"verifier":digest.hex()})
+        with self.assertRaisesRegex(ValueError,"migrate-verifier"):
+            read_verifier(verifier_path)
+        migrate_verifier(verifier_path,"admin")
+        data=read_verifier(verifier_path)
+        self.assertEqual(data["salt"],salt.hex())
+        self.assertEqual(data["verifier"],digest.hex())
+        self.assertTrue(data["must_change_password"])
+        with self.assertRaises(ValueError):
+            migrate_verifier(verifier_path,"different")
+        def connect():
+            data=read_verifier(verifier_path)
+            app=Console(d/"rotate.sqlite",(bytes.fromhex(data["salt"]),bytes.fromhex(data["verifier"])),
+                        username=data["username"],auth_path=verifier_path,must_change_password=data["must_change_password"])
+            app.health=lambda:[]
+            self.server.console=app
+        old_app=self.server.console
+        try:
+            connect()
+            def login(password):
+                _,page,c,_=self.request("/")
+                return self.request("/login",{"csrf":self.token(page),"username":"admin","password":password},c.split(";")[0])
+            status,_,cookie,_=login(self.password)
+            self.assertEqual(status,303)
+            token=cookie.split(";")[0]
+            _,page,_,_=self.request("/",cookie=token)
+            self.assertIn("Change your password",page)
+            self.assertNotIn("Live management access",page)
+            self.assertEqual(self.request("/export/0",cookie=token)[0],403)
+            self.assertEqual(self.request("/apply-access",{"csrf":self.token(page)},token)[0],403)
+            self.assertEqual(self.request("/change-password",{"csrf":"invalid"},token)[0],403)
+            csrf=self.token(page)
+            self.assertEqual(self.request("/change-password",{"csrf":csrf,"new_password":"short","repeat_password":"short"},token)[0],422)
+            self.assertEqual(self.request("/change-password",{"csrf":csrf,"new_password":self.password,"repeat_password":self.password},token)[0],422)
+            new=secrets.token_urlsafe(32)
+            self.assertEqual(self.request("/change-password",{"csrf":csrf,"new_password":new,"repeat_password":new[::-1]},token)[0],422)
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                self.assertEqual(self.request("/change-password",{"csrf":csrf,"new_password":new,"repeat_password":new},token)[0],303)
+            event = json.loads(stream.getvalue())
+            self.assertEqual((event["action"], event["result"], event["revision"], event["actor"]),
+                             ("auth.password.rotate", "changed", None, "admin"))
+            self.assertNotIn(new, stream.getvalue())
+            self.assertIn("Sign in",self.request("/",cookie=token)[1])
+            connect()
+            self.assertFalse(read_verifier(verifier_path)["must_change_password"])
+            self.assertEqual(login(self.password)[0],401)
+            status,_,cookie,_=login(new)
+            self.assertEqual(status,303)
+            self.assertIn("Live management access",self.request("/",cookie=cookie.split(";")[0])[1])
+        finally:
+            self.server.console=old_app
 
 
 if __name__=="__main__":

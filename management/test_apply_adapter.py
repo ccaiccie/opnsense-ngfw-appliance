@@ -1,6 +1,8 @@
 """Tests never invoke nft or touch a real policy."""
 import io
+import json
 import unittest
+from contextlib import redirect_stdout
 
 from .apply_adapter import Adapter, TABLE, nft_policy, receive_line, root_options, validate_policy
 
@@ -48,7 +50,12 @@ class Trial(unittest.TestCase):
         self.assertEqual(state["state"], "pending")
         self.assertEqual(FakeTimer.instances[-1].seconds, 90)
         self.assertNotIn("192.0.2.27/32", self.commands[-1][0])
-        FakeTimer.instances[-1].fn()
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            FakeTimer.instances[-1].fn()
+        event = json.loads(stream.getvalue())
+        self.assertEqual((event["action"], event["result"], event["revision"], event["actor"]),
+                         ("management.trial.rollback", "rolled_back", 7, "system"))
         self.assertEqual(self.adapter.status()["state"], "rolled-back")
         self.assertIn("192.0.2.27/32", self.commands[-1][0])
         self.assertFalse(self.saved)

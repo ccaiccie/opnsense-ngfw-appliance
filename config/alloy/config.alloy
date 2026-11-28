@@ -32,3 +32,26 @@ loki.write "local" {
     url = "http://127.0.0.1:3100/loki/api/v1/push"
   }
 }
+
+
+// Record only structured audit events from the project's two units.
+loki.source.journal "console_audit" {
+  matches = "_SYSTEMD_UNIT=ngfw-management-console.service"
+  labels = {job = "console", component = "console"}
+  max_age = "24h"
+  forward_to = [loki.process.console_audit.receiver]
+}
+loki.source.journal "access_adapter_audit" {
+  matches = "_SYSTEMD_UNIT=ngfw-management-adapter.service"
+  labels = {job = "console", component = "access_adapter"}
+  max_age = "24h"
+  forward_to = [loki.process.console_audit.receiver]
+}
+loki.process "console_audit" {
+  stage.match {
+    selector = "{job=\"console\"} != \"ngfw-management-audit.v1\""
+    action = "drop"
+    drop_counter_reason = "non_audit_line"
+  }
+  forward_to = [loki.write.local.receiver]
+}

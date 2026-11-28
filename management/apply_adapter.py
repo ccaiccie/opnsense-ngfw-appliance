@@ -18,6 +18,7 @@ import threading
 from pathlib import Path
 from time import monotonic
 
+from .audit import emit as audit
 from .model import interface, validate_rule_rows
 
 TABLE = "ngfw_management"
@@ -123,30 +124,35 @@ class Adapter:
             r["seconds_remaining"] = max(0, round(self.pending["deadline"] - self.clock()))
         return r
 
-    def rollback(self, why, generation=None):
+    def rollback(self, why, generation=None, audit_actor=None):
         with self.lock:
             if not self.pending or (generation is not None and self.pending["generation"] != generation):
                 return self.status()
+            revision = self.pending["revision"]
             try:
                 self.install(self.confirmed[1])
             except Exception:
                 self.last = "rollback-error"
                 self.last_note = "Automatic recovery did not finish. Use the protected rescue console."
                 if generation is not None:
-                    t = self.timer(5, lambda: self.rollback(why, generation))
+                    t = self.timer(5, lambda: self.timer_rollback(generation))
                     t.daemon = True
                     t.start()
+                audit("management.trial.rollback", "rollback_error", audit_actor or "system", revision)
                 raise
             self.pending = None
             self.last = "rolled-back"
             self.last_note = why
+            if audit_actor is not None:
+                audit("management.trial.rollback", "rolled_back", audit_actor, revision)
             return self.status()
 
     def timer_rollback(self, generation):
         try:
-            self.rollback("Trial expired; restored the previous confirmed policy.", generation)
+            self.rollback("Trial expired; restored the previous confirmed policy.", generation, "system")
         except Exception:
-            print("Management trial rollback failed; retry scheduled.", flush=True)
+            # rollback emits a fixed-schema failure event and schedules a retry.
+            pass
 
     def dispatch(self, req, rescue=False):
         if not isinstance(req, dict) or type(req.get("op")) is not str:
@@ -197,7 +203,8 @@ class Adapter:
             if op == "rollback" and (set(req) == {"op", "revision"} or (rescue and set(req) == {"op"})):
                 if not rescue and (not self.pending or type(req["revision"]) is not int or req["revision"] != self.pending["revision"]):
                     raise ValueError("Trial revision changed; reload before requesting rollback.")
-                return self.rollback("Trial cancelled; restored the previous confirmed policy.")
+                return self.rollback("Trial cancelled; restored the previous confirmed policy.",
+                                     audit_actor="rescue" if rescue else None)
             raise ValueError("Operation or request fields are not allowed.")
 
 
@@ -320,7 +327,7 @@ def serve():
         try:
             server.serve_forever()
         except KeyboardInterrupt:
-            adapter.rollback("Adapter stopped; restored previous confirmed policy.")
+            adapter.rollback("Adapter stopped; restored previous confirmed policy.", audit_actor="system")
         finally:
             SOCKET.unlink(missing_ok=True)
 
