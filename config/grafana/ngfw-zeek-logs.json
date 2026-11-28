@@ -3,7 +3,7 @@
   "title": "NGFW | Zeek Logs",
   "description": "Directional connection Sankey plus parsed LAN-side Zeek DNS, TLS, HTTP, and connection events.",
   "schemaVersion": 39,
-  "version": 8,
+  "version": 9,
   "refresh": "30s",
   "time": {
     "from": "now-2h",
@@ -431,7 +431,7 @@
         "w": 24,
         "h": 10
       },
-      "description": "Parsed DNS records matching the DNS record search and time range. Graphs aggregate matching records across the range; this table shows the most recent matching rows.",
+      "description": "Parsed matching DNS transactions. DNS request combines the observed query type and name. Optional response and timing fields are empty when unavailable. Graphs span all matching records; this table shows the most recent matching rows.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -442,7 +442,7 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} |= ${dns_search:doublequote} | json query=\"query\", qtype_name=\"qtype_name\", rcode_name=\"rcode_name\", answers=\"answers\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", proto=\"proto\", uid=\"uid\" | __error__=\"\"",
+          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} |= ${dns_search:doublequote} | json query=\"query\", qtype_name=\"qtype_name\", rcode_name=\"rcode_name\", answers=\"answers\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", proto=\"proto\", uid=\"uid\" | __error__=\"\" | line_format `{{- $request := .query -}}{{- if and .query .qtype_name -}}{{- $request = printf \"%s %s\" .qtype_name .query -}}{{- end -}}{{ __line__ | trim | trimSuffix \"}\" }},\"dns_request\":{{ printf \"%q\" (regexReplaceAll \"[[:cntrl:]]\" $request \" \") }}}`",
           "queryType": "range",
           "maxLines": 100,
           "refId": "A"
@@ -450,7 +450,32 @@
       ],
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 290
+              }
+            ],
+            "matcher": {
+              "id": "byName",
+              "options": "DNS request"
+            }
+          },
+          {
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ],
+            "matcher": {
+              "id": "byName",
+              "options": "Queried name"
+            }
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -478,13 +503,17 @@
             "include": {
               "names": [
                 "Time",
+                "dns_request",
                 "query",
                 "qtype_name",
                 "rcode_name",
                 "answers",
+                "qclass_name",
                 "id.orig_h",
                 "id.resp_h",
                 "proto",
+                "rtt",
+                "trans_id",
                 "uid"
               ]
             }
@@ -496,23 +525,30 @@
             "excludeByName": {},
             "indexByName": {
               "Time": 0,
-              "query": 1,
-              "qtype_name": 2,
-              "rcode_name": 3,
-              "answers": 4,
-              "id.orig_h": 5,
-              "id.resp_h": 6,
-              "proto": 7,
-              "uid": 8
+              "dns_request": 1,
+              "query": 2,
+              "qtype_name": 3,
+              "rcode_name": 4,
+              "answers": 5,
+              "qclass_name": 6,
+              "id.orig_h": 7,
+              "id.resp_h": 8,
+              "proto": 9,
+              "rtt": 10,
+              "trans_id": 11,
+              "uid": 12
             },
             "renameByName": {
-              "query": "Query name",
-              "qtype_name": "Type",
-              "rcode_name": "Response",
-              "answers": "Answers",
+              "dns_request": "DNS request",
+              "query": "Queried name",
+              "qtype_name": "Record type",
+              "rcode_name": "Response code",
+              "qclass_name": "Query class",
               "id.orig_h": "Client IP",
               "id.resp_h": "Resolver IP",
               "proto": "Transport",
+              "rtt": "Response time (s)",
+              "trans_id": "Transaction ID",
               "uid": "Zeek UID"
             }
           }
@@ -627,7 +663,7 @@
         "w": 24,
         "h": 10
       },
-      "description": "HTTP method, host, URI, response status and endpoints. Plaintext only; a missing status can mean the response was not seen.",
+      "description": "For plaintext HTTP, combines the observed Host and path/query string, or preserves an absolute request URL. A CONNECT authority is only a proxy tunnel target; it does not disclose the encrypted HTTPS path. Missing parts are not invented.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -638,7 +674,7 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "{job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"} | json method=\"method\", host=\"host\", uri=\"uri\", status_code=\"status_code\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", id_resp_p=\"[\\\"id.resp_p\\\"]\", uid=\"uid\" | __error__=\"\"",
+          "expr": "{job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"} | json method=\"method\", host=\"host\", uri=\"uri\", status_code=\"status_code\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", id_resp_p=\"[\\\"id.resp_p\\\"]\", uid=\"uid\" | __error__=\"\" | line_format `{{- $target := .uri -}}{{- if and .host (hasPrefix \"/\" .uri) -}}{{- $target = printf \"http://%s%s\" .host .uri -}}{{- end -}}{{ __line__ | trim | trimSuffix \"}\" }},\"observed_url\":{{ printf \"%q\" (regexReplaceAll \"[[:cntrl:]]\" $target \" \") }}}`",
           "queryType": "range",
           "maxLines": 100,
           "refId": "A"
@@ -646,7 +682,20 @@
       ],
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 460
+              }
+            ],
+            "matcher": {
+              "id": "byName",
+              "options": "Observed URL / target"
+            }
+          }
+        ]
       },
       "options": {
         "showHeader": true,
@@ -675,9 +724,10 @@
               "names": [
                 "Time",
                 "method",
+                "observed_url",
+                "status_code",
                 "host",
                 "uri",
-                "status_code",
                 "id.orig_h",
                 "id.resp_h",
                 "id.resp_p",
@@ -693,19 +743,20 @@
             "indexByName": {
               "Time": 0,
               "method": 1,
-              "host": 2,
-              "uri": 3,
-              "status_code": 4,
-              "id.orig_h": 5,
-              "id.resp_h": 6,
-              "id.resp_p": 7,
-              "uid": 8
+              "observed_url": 2,
+              "status_code": 3,
+              "host": 4,
+              "uri": 5,
+              "id.orig_h": 6,
+              "id.resp_h": 7,
+              "id.resp_p": 8,
+              "uid": 9
             },
             "renameByName": {
-              "method": "Method",
-              "host": "Host",
-              "uri": "Request URI",
-              "status_code": "Status",
+              "observed_url": "Observed URL / target",
+              "status_code": "HTTP status",
+              "host": "Host header",
+              "uri": "Request target",
               "id.orig_h": "Client IP",
               "id.resp_h": "Server IP",
               "id.resp_p": "Server port",
