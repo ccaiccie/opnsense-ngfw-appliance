@@ -23,6 +23,14 @@ An optional root-owned `NGFW_BUILD_APT_CACHE` can save repeat downloads. The scr
 
 ## Offline enrollment checkpoint
 
+After preparing the verified stock OPNsense disk and offline APT and OCI assets, run the runtime staging script from the isolated builder:
+
+```sh
+bash scripts/stage-installer-runtime.sh /build/ngfw-payload
+```
+
+This includes the native OPNsense starter category provisioning helper and updates the payload manifest. Lists are not bundled. When commissioning the isolated firewall guest, use the packaged helper to stage disabled category rows scoped to the chosen test client. See [the category catalog](web-filtering-categories.md#starter-catalog-in-opnsense).
+
 The integration test payload stages installer/firstboot.sh as /opt/ngfw/runtime/firstboot.sh and installs the management application code without a running service. At the installed system's local text or hypervisor serial console, use sudo /opt/ngfw/runtime/firstboot.sh status to see the lock state. Use sudo /opt/ngfw/runtime/firstboot.sh enroll-console to enter a unique management bootstrap password at the hidden prompt. SSH and remote shell enrollment are intentionally rejected. The script stores only the local password verifier and requires a password change before management access when the console is eventually enabled.
 
 Enrollment leaves the system in console-enrolled-runtime-locked. It does not start the stock OPNsense guest, enable network managers or SSH, attach WAN/LAN interfaces, load LibreNMS, or expose other services. Keep physical network cables disconnected until explicit interface assignment and commissioning are implemented and validated. This is an installer-integration checkpoint, not a ready-to-run firewall image.

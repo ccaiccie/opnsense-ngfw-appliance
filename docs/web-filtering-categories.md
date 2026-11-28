@@ -7,6 +7,12 @@ Two controls that are often called "URL filtering" do different things:
 
 A paid commercial option is [Zenarmor custom Web Controls](https://www.zenarmor.com/docs/opnsense/policies/web-control-rules). Its [plan documentation](https://www.zenarmor.com/docs/policies/configure-policy#web-control-rules) distinguishes the free preset profiles from paid custom categories. The appliance does not require this add-on.
 
+## Starter catalog in OPNsense
+
+Open **Services → Unbound DNS → Blocklists** and look for the **Starter:** rows. The set includes HaGeZi Threat Intelligence Mini, Gambling Mini, Social Networks and Pop-Up Ads, plus OISD NSFW for adult content. They use provider IDs already supported by OPNsense rather than bundled list files. New rows are disabled and scoped to one test client's IPv4 address; staging them neither downloads feeds nor reloads Unbound.
+
+To provision the starter rows on a new appliance, copy the reviewed XML-model helper from opnsense/provision-dnsbl-catalog.php to the OPNsense console over a trusted management channel. Run php provision-dnsbl-catalog.php --check TEST_CLIENT_IPV4/32 and review the output. Run the same command with --stage-disabled to save. Existing rows with those descriptions are left intact. Test on a single endpoint before broadening any policy. To activate one category, verify its source and exceptions, enable that row only, save, and apply in the GUI. The chosen feed is fetched when applied; the offline installer does not redistribute it. Have a rollback path and verify allow and deny from the scoped client.
+
 ## Reproduce the category policy test
 
 On Linux with Bash, Squid 6, iproute2, util-linux, Python 3 and curl:
