@@ -1,10 +1,10 @@
 {
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "id": null,
   "uid": "ngfw-policy-threats",
   "title": "NGFW | Policy & Threats",
-  "description": "Inspect rule decisions, DNS activity, IDS events and proxy decisions with independent source selectors.",
+  "description": "Graph-first view of firewall, Unbound, proxy, Suricata signature alerts, and passive protocol visibility.",
   "style": "light",
   "tags": [
     "NGFW"
@@ -13,237 +13,402 @@
   "editable": true,
   "refresh": "30s",
   "time": {
-    "from": "now-30m",
+    "from": "now-2h",
     "to": "now"
   },
   "panels": [
     {
-      "id": 1,
-      "type": "row",
-      "title": "Read first",
-      "collapsed": false,
-      "panels": [],
+      "id": 2,
+      "title": "What the dashboard measures",
+      "type": "text",
       "gridPos": {
         "x": 0,
         "y": 0,
         "w": 24,
-        "h": 1
+        "h": 4
+      },
+      "description": "",
+      "transparent": true,
+      "options": {
+        "mode": "markdown",
+        "content": "**Follow one event from policy decision to evidence.** The cards cover the selected time range; the charts show rolling five-minute counts. A logged firewall pass, DNS response, proxy request, protocol classification, and threat alert are different observations. Empty means no matching records, not a confirmed zero or successful inspection."
       }
     },
     {
-      "id": 2,
-      "title": "How to read this dashboard",
-      "description": "Scope and reading guide.",
-      "type": "text",
+      "id": 1,
+      "title": "Selected-window totals",
+      "type": "row",
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 4,
         "w": 24,
-        "h": 4
+        "h": 1
+      },
+      "description": "",
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 11,
+      "title": "Firewall passes",
+      "type": "stat",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "description": "Packet-filter CSV action is pass. Counts logged packets or selections only.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"} |~ `^(?:[^,]*,){6}pass,` [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#237E51"
+          }
+        },
+        "overrides": []
       },
       "options": {
-        "mode": "markdown",
-        "content": "**Start here:** Check the source you expect from the action you took. A rule must log to appear in filterlog; Unbound query detail requires query logging. Compare timestamps and client/destination before linking multiple events. Missing records do not establish that traffic was allowed, blocked or inspected."
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 12,
+      "title": "Firewall blocks",
+      "type": "stat",
+      "gridPos": {
+        "x": 4,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "description": "Packet-filter CSV action is block. No data means no matching blocks were received in this window.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"} |~ `^(?:[^,]*,){6}block,` [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#CC5163"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 13,
+      "title": "DNS queries",
+      "type": "stat",
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "description": "Unbound request records with no response code; reply records are not counted again.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"} |~ `^\\[[0-9]+:[0-9]+\\]\\s+info:\\s+\\S+\\s+\\S+\\s+[A-Z0-9]+\\s+(?:IN|CH|HS)\\s*$` [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#306CC6"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 14,
+      "title": "Proxy denied",
+      "type": "stat",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "description": "Logged Squid policy denial identified by TCP_DENIED/403.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"squid\"} |~ `^\\s*\\d+(?:\\.\\d+)?\\s+\\d+\\s+\\S+\\s+TCP_DENIED/403(?:\\s|$)` [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#AE4961"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 15,
+      "title": "Proxy served",
+      "type": "stat",
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "description": "Successful non-CONNECT HTTP methods; excludes tunnel setup.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"squid\"} |~ `^\\s*\\d+(?:\\.\\d+)?\\s+\\d+\\s+\\S+\\s+[A-Z_]+/2\\d\\d\\s+\\d+\\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\\s` [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#237E51"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
+      }
+    },
+    {
+      "id": 16,
+      "title": "IDS alerts",
+      "type": "stat",
+      "gridPos": {
+        "x": 20,
+        "y": 5,
+        "w": 4,
+        "h": 5
+      },
+      "description": "Only Suricata alert records. No local active-alert signature was verified for this dashboard; passive app classification is not an alert.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"suricata\"} |~ `\"event_type\"\\s*:\\s*\"alert\"|\\[\\*\\*\\]\\s*\\[\\d+:\\d+:\\d+\\]` [$__range]))",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "Not observed",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#A25579"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true
       }
     },
     {
       "id": 3,
+      "title": "Policy outcomes",
       "type": "row",
-      "title": "Firewall and resolver",
-      "collapsed": false,
-      "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 10,
         "w": 24,
         "h": 1
-      }
-    },
-    {
-      "id": 4,
-      "title": "OPNsense firewall decisions",
-      "description": "Packet-filter records only. Expand lines to examine rule, interface, action and tuple; not every firewall decision is logged.",
-      "type": "logs",
-      "gridPos": {
-        "x": 0,
-        "y": 6,
-        "w": 12,
-        "h": 10
       },
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "editorMode": "code",
-          "expr": "{job=\"opnsense\",app=\"filterlog\"}",
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "enableLogDetails": true,
-        "dedupStrategy": "none",
-        "sortOrder": "Descending"
-      }
-    },
-    {
-      "id": 5,
-      "title": "Unbound resolver logs",
-      "description": "DNS service events only. DNS query rows depend on resolver logging; do not confuse missing query rows with no DNS traffic.",
-      "type": "logs",
-      "gridPos": {
-        "x": 12,
-        "y": 6,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "editorMode": "code",
-          "expr": "{job=\"opnsense\",app=\"unbound\"}",
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "enableLogDetails": true,
-        "dedupStrategy": "none",
-        "sortOrder": "Descending"
-      }
-    },
-    {
-      "id": 6,
-      "type": "row",
-      "title": "Detection and proxy",
+      "description": "",
       "collapsed": false,
-      "panels": [],
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 24,
-        "h": 1
-      }
+      "panels": []
     },
     {
-      "id": 7,
-      "title": "Suricata security events",
-      "description": "Suricata records forwarded from OPNsense. An alert does not imply prevention; confirm the action and IPS mode.",
-      "type": "logs",
-      "gridPos": {
-        "x": 0,
-        "y": 17,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "editorMode": "code",
-          "expr": "{job=\"opnsense\",app=\"suricata\"}",
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "enableLogDetails": true,
-        "dedupStrategy": "none",
-        "sortOrder": "Descending"
-      }
-    },
-    {
-      "id": 8,
-      "title": "Squid HTTP proxy decisions",
-      "description": "File-backed Squid access records, including disposition codes when present. Not an inventory of all traffic or encrypted URL paths.",
-      "type": "logs",
-      "gridPos": {
-        "x": 12,
-        "y": 17,
-        "w": 12,
-        "h": 10
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "editorMode": "code",
-          "expr": "{job=\"squid\"}",
-          "queryType": "range"
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": false,
-        "showCommonLabels": false,
-        "wrapLogMessage": true,
-        "enableLogDetails": true,
-        "dedupStrategy": "none",
-        "sortOrder": "Descending"
-      }
-    },
-    {
-      "id": 9,
-      "type": "row",
-      "title": "Events over time",
-      "collapsed": false,
-      "panels": [],
-      "gridPos": {
-        "x": 0,
-        "y": 27,
-        "w": 24,
-        "h": 1
-      }
-    },
-    {
-      "id": 10,
-      "title": "Policy and detection events / 5 min",
-      "description": "Count of Loki entries, not security incidents. Absent streams remain absent.",
+      "id": 17,
+      "title": "Firewall decisions",
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 28,
-        "w": 24,
-        "h": 8
+        "y": 11,
+        "w": 12,
+        "h": 9
       },
+      "description": "Actions come from the seventh filterlog CSV field. Only decisions that are logged can appear.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -256,8 +421,8 @@
             "uid": "ngfw_loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"}[5m]))",
-          "legendFormat": "Firewall",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"} |~ `^(?:[^,]*,){6}pass,` [5m]))",
+          "legendFormat": "Pass",
           "queryType": "range"
         },
         {
@@ -267,8 +432,111 @@
             "uid": "ngfw_loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"}[5m]))",
-          "legendFormat": "Unbound",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"} |~ `^(?:[^,]*,){6}block,` [5m]))",
+          "legendFormat": "Block",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "axisLabel": "Records / 5 min"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pass"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#237E51"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Block"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#CC5163"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "Unbound DNS queries and replies",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Query and reply records are counted independently. NOERROR is a DNS reply code, not a web allow or proof of an answer record. Error responses may be absent.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"} |~ `^\\[[0-9]+:[0-9]+\\]\\s+info:\\s+\\S+\\s+\\S+\\s+[A-Z0-9]+\\s+(?:IN|CH|HS)\\s*$` [5m]))",
+          "legendFormat": "Queries",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"} |~ `^\\[[0-9]+:[0-9]+\\]\\s+info:\\s+\\S+\\s+\\S+\\s+[A-Z0-9]+\\s+(?:IN|CH|HS)\\s+NOERROR(?:\\s|$)` [5m]))",
+          "legendFormat": "NOERROR replies",
           "queryType": "range"
         },
         {
@@ -278,8 +546,8 @@
             "uid": "ngfw_loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({job=\"opnsense\",app=\"suricata\"}[5m]))",
-          "legendFormat": "Suricata",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"} |~ `^\\[[0-9]+:[0-9]+\\]\\s+info:\\s+\\S+\\s+\\S+\\s+[A-Z0-9]+\\s+(?:IN|CH|HS)\\s+NXDOMAIN(?:\\s|$)` [5m]))",
+          "legendFormat": "NXDOMAIN replies",
           "queryType": "range"
         },
         {
@@ -289,20 +557,370 @@
             "uid": "ngfw_loki"
           },
           "editorMode": "code",
-          "expr": "sum(count_over_time({job=\"squid\"}[5m]))",
-          "legendFormat": "Squid",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"} |~ `^\\[[0-9]+:[0-9]+\\]\\s+info:\\s+\\S+\\s+\\S+\\s+[A-Z0-9]+\\s+(?:IN|CH|HS)\\s+(?:SERVFAIL|REFUSED|FORMERR|NOTIMP)(?:\\s|$)` [5m]))",
+          "legendFormat": "Resolver errors",
           "queryType": "range"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "min": 0,
-          "noValue": "No samples",
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "palette-classic"
+          },
           "custom": {
-            "spanNulls": false,
+            "drawStyle": "line",
             "lineWidth": 2,
-            "fillOpacity": 10
+            "fillOpacity": 17,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "axisLabel": "Records / 5 min"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Queries"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#306CC6"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NOERROR replies"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#168A95"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NXDOMAIN replies"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#CA821F"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Resolver errors"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#CC5163"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "title": "Squid policy outcomes",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Successful HTTP requests exclude CONNECT. Tunnel setup is shown separately. Denials use the deployed Squid TCP_DENIED/403 format.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"squid\"} |~ `^\\s*\\d+(?:\\.\\d+)?\\s+\\d+\\s+\\S+\\s+[A-Z_]+/2\\d\\d\\s+\\d+\\s+(?:GET|HEAD|POST|PUT|DELETE|PATCH|OPTIONS)\\s` [5m]))",
+          "legendFormat": "Successful HTTP requests",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"squid\"} |~ `^\\s*\\d+(?:\\.\\d+)?\\s+\\d+\\s+\\S+\\s+TCP_DENIED/403(?:\\s|$)` [5m]))",
+          "legendFormat": "Policy denied",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"squid\"} |~ `^\\s*\\d+(?:\\.\\d+)?\\s+\\d+\\s+\\S+\\s+[A-Z_]+/2\\d\\d\\s+\\d+\\s+CONNECT\\s` [5m]))",
+          "legendFormat": "Successful CONNECT",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "axisLabel": "Records / 5 min"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Successful HTTP requests"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#237E51"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Policy denied"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#AE4961"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Successful CONNECT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#306CC6"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "Suricata signature alerts",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Includes recognized alert records only, not daemon start, flow events, or application classifications. No active alert rule was validated on this lab; an empty chart is not evidence of prevention.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"suricata\"} |~ `\"event_type\"\\s*:\\s*\"alert\"|\\[\\*\\*\\]\\s*\\[\\d+:\\d+:\\d+\\]` [5m]))",
+          "legendFormat": "Observed alerts",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 65,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "axisLabel": "Records / 5 min"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Observed alerts"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A25579"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Traffic visibility is not an alert",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "description": "",
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 21,
+      "title": "Suricata passive protocols",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 9
+      },
+      "description": "EVE flow classifications (app_proto) observed in IDS mode. Values describe protocols, not enforcement or alert status.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "sum by (app_proto) (count_over_time({job=\"opnsense\",app=\"suricata-app\"} | json event_type, app_proto | __error__=\"\" | event_type=\"flow\" | app_proto!=\"\" | app_proto!=\"failed\" [5m]))",
+          "legendFormat": "{{app_proto}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "none",
+          "noValue": "No records",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 17,
+            "spanNulls": false,
+            "showPoints": "auto",
+            "pointSize": 5,
+            "axisLabel": "Records / 5 min"
           }
         },
         "overrides": []
@@ -317,6 +935,200 @@
           "mode": "multi",
           "sort": "desc"
         }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Observed protocol records",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Passive EVE flow details. Compare endpoints and app_proto, never interpret these as threats.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"suricata-app\"} | json event_type, app_proto | __error__=\"\" | event_type=\"flow\" | app_proto!=\"\" | app_proto!=\"failed\"",
+          "queryType": "range",
+          "maxLines": 100
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 9,
+      "title": "Drill down to original policy and alert records",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      },
+      "description": "",
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 4,
+      "title": "Firewall filterlog",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Original packet-filter CSV records; seventh field is the action.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"filterlog\"}",
+          "queryType": "range",
+          "maxLines": 100
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 5,
+      "title": "Unbound queries and replies",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Includes raw resolver diagnostics, in addition to query and reply evidence.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"unbound\"}",
+          "queryType": "range",
+          "maxLines": 100
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Squid access decisions",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Use the disposition and method to distinguish request denials from successful CONNECT setup.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"squid\"}",
+          "queryType": "range",
+          "maxLines": 100
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 7,
+      "title": "Suricata alert evidence",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 9
+      },
+      "description": "Only alert lines. A matched signature still does not establish a block; inspect alert action and the configured IDS/IPS mode.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "editorMode": "code",
+          "expr": "{job=\"opnsense\",app=\"suricata\"} |~ `\"event_type\"\\s*:\\s*\"alert\"|\\[\\*\\*\\]\\s*\\[\\d+:\\d+:\\d+\\]`",
+          "queryType": "range",
+          "maxLines": 100
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
       }
     }
   ],
