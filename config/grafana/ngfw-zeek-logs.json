@@ -1,0 +1,295 @@
+{
+  "uid": "ngfw-zeek-logs",
+  "title": "NGFW | Zeek Logs",
+  "description": "LAN-side protocol evidence from the Zeek sensor.",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "30s",
+  "time": {
+    "from": "now-2h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "style": "light",
+  "tags": [
+    "ngfw"
+  ],
+  "links": [
+    {
+      "title": "NGFW Overview",
+      "url": "/d/ngfw-appliance/ngfw-7c-overview",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "Policy & Threats",
+      "url": "/d/ngfw-policy-threats/ngfw-7c-policy-and-threats",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "NetFlow Explorer",
+      "url": "/d/ngfw-netflow/ngfw-7c-netflow-explorer",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Start here",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Zeek observes traffic on the firewall's LAN-side sensor. Open a log line to view its JSON fields. Follow the same connection across logs by matching the **uid** where present; the DNS-to-web sequence instead correlates by client and time. Zeek is a sensor, not the blocking policy. Log counts are not unique sessions."
+      }
+    },
+    {
+      "id": 2,
+      "title": "Observations by log type / 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "description": "Counts ingested log lines in rolling windows; includes the active file and its rotated names.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "Connections",
+          "refId": "A",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "DNS queries",
+          "refId": "B",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "HTTP requests",
+          "refId": "C",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/ssl([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "TLS handshakes",
+          "refId": "D",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Connections",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "description": "Client and server IP/port, transport, byte counts, and state.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"}",
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
+    },
+    {
+      "id": 4,
+      "title": "DNS queries",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 10
+      },
+      "description": "Names, query types, response codes, and answers observed by the sensor.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"}",
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
+    },
+    {
+      "id": 5,
+      "title": "HTTP requests",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 10
+      },
+      "description": "HTTP host, URI, method, and status where traffic is plaintext on the sensor link.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"}",
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
+    },
+    {
+      "id": 6,
+      "title": "TLS handshakes",
+      "type": "logs",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 10
+      },
+      "description": "Visible handshake metadata. Encrypted URL paths and payloads are not shown.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/ssl([.][0-9][0-9:.-]*)?[.]log\"}",
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
+    }
+  ]
+}

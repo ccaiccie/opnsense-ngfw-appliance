@@ -11,7 +11,9 @@ Grafana is the viewing layer. Prometheus scrapes metrics, Loki stores logs sent 
 
 | Dashboard | Repository file | Data sources |
 | --- | --- | --- |
+| Overview | [ngfw-dashboard.json](../config/grafana/ngfw-dashboard.json) | Prometheus, Loki |
 | Traffic & Applications | [ngfw-traffic-applications.json](../config/grafana/ngfw-traffic-applications.json) | Prometheus, Loki |
+| Zeek Logs | [ngfw-zeek-logs.json](../config/grafana/ngfw-zeek-logs.json) | Loki |
 | Policy & Threats | [ngfw-policy-threats.json](../config/grafana/ngfw-policy-threats.json) | Loki |
 | Collector Health | [ngfw-collector-health.json](../config/grafana/ngfw-collector-health.json) | Prometheus, Loki |
 | NetFlow Explorer | [ngfw-netflow.json](../config/grafana/ngfw-netflow.json) | Loki |

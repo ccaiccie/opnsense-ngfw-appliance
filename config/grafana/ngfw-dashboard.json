@@ -1,77 +1,362 @@
 {
-  "schemaVersion": 39,
-  "title": "NGFW appliance | security and health",
   "uid": "ngfw-appliance",
-  "timezone": "utc",
+  "title": "NGFW | Overview",
+  "description": "Unified first stop for all lab traffic, security policy, and telemetry health.",
+  "schemaVersion": 39,
+  "version": 2,
   "refresh": "30s",
   "time": {
-    "from": "now-30m",
+    "from": "now-2h",
     "to": "now"
   },
+  "timezone": "browser",
+  "style": "light",
+  "tags": [
+    "ngfw"
+  ],
+  "links": [
+    {
+      "title": "Zeek Logs",
+      "url": "/d/ngfw-zeek-logs/ngfw-7c-zeek-logs",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "Traffic & Applications",
+      "url": "/d/ngfw-traffic-applications/ngfw-7c-traffic-and-applications",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "NetFlow Explorer",
+      "url": "/d/ngfw-netflow/ngfw-7c-netflow-explorer",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "Policy & Threats",
+      "url": "/d/ngfw-policy-threats/ngfw-7c-policy-and-threats",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    },
+    {
+      "title": "Collector Health",
+      "url": "/d/ngfw-collector-health/ngfw-7c-collector-health",
+      "type": "link",
+      "keepTime": true,
+      "targetBlank": false
+    }
+  ],
   "panels": [
     {
       "id": 1,
-      "title": "Collector health",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "ngfw_prom"
-      },
+      "title": "What is working, and how to follow the traffic",
+      "type": "text",
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 12,
-        "h": 9
+        "w": 24,
+        "h": 4
       },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "ngfw_prom"
-          },
-          "expr": "up",
-          "refId": "A"
-        }
-      ]
+      "options": {
+        "mode": "markdown",
+        "content": "**Start here:** Watch LAN throughput → confirm the endpoint in **Zeek** and **NetFlow** → check **Unbound**, firewall and **Squid** for policy decisions → confirm collector health. A blank panel means the selected window has no records or its feed is not wired. These charts are based on actual telemetry, not demo values."
+      }
     },
     {
       "id": 2,
-      "title": "Appliance LAN throughput (bytes/s)",
+      "title": "1 · Traffic and application visibility",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 3,
+      "title": "LAN throughput",
       "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Measured at the firewall LAN-side tap. Use NetFlow to see the communicating endpoints.",
       "datasource": {
         "type": "prometheus",
         "uid": "ngfw_prom"
       },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 9
-      },
       "targets": [
         {
           "datasource": {
             "type": "prometheus",
             "uid": "ngfw_prom"
           },
-          "expr": "rate(node_network_receive_bytes_total{device=\"ngfw-lan0\"}[1m])",
-          "refId": "A"
+          "expr": "rate(node_network_receive_bytes_total{device=\"ngfw-lan0\"}[5m])",
+          "legendFormat": "Sensor interface RX",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "editorMode": "code"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "expr": "rate(node_network_transmit_bytes_total{device=\"ngfw-lan0\"}[5m])",
+          "legendFormat": "Sensor interface TX",
+          "refId": "B",
+          "range": true,
+          "instant": false,
+          "editorMode": "code"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     },
     {
-      "id": 3,
-      "title": "Firewall decisions",
-      "type": "logs",
+      "id": 4,
+      "title": "Zeek protocol observations / 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "description": "Observed LAN-side events. TLS metadata is not decrypted URL paths.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
       },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "Connections",
+          "refId": "A",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "DNS queries",
+          "refId": "B",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "HTTP requests",
+          "refId": "C",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"zeek\",filename=~\".*/ssl([.][0-9][0-9:.-]*)?[.]log\"} [5m]))",
+          "legendFormat": "TLS handshakes",
+          "refId": "D",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "NetFlow exported bytes / 5 min",
+      "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 9,
-        "w": 12,
-        "h": 9
+        "y": 13,
+        "w": 24,
+        "h": 7
+      },
+      "description": "Collector rotation time, not connection start time. See NetFlow Explorer for top IPs and decoded records.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum by (transport) (sum_over_time({job=\"netflow\",collector=\"nfcapd\"} | json transport=\"transport\", octets=\"bytes\" | unwrap octets | __error__=\"\" [5m]))",
+          "legendFormat": "{{transport}}",
+          "refId": "A",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "2 · Firewall, DNS, and URL filtering",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 7,
+      "title": "Policy events / 5 min",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 8
+      },
+      "description": "These are log records, not distinct sessions. Unbound messages include resolver status, and non-denied proxy records can include errors.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"filterlog\"} [5m]))",
+          "legendFormat": "Firewall (logged decisions)",
+          "refId": "A",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"opnsense\",app=\"unbound\"} [5m]))",
+          "legendFormat": "Unbound (DNS messages)",
+          "refId": "B",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"squid\"} |= `TCP_DENIED/` [5m]))",
+          "legendFormat": "Squid (denials)",
+          "refId": "C",
+          "queryType": "range"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum(count_over_time({job=\"squid\"} != `TCP_DENIED/` [5m]))",
+          "legendFormat": "Squid (other access records)",
+          "refId": "D",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Firewall decisions",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 8,
+        "h": 10
+      },
+      "description": "Expand the logged rule decision.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
       },
       "targets": [
         {
@@ -80,48 +365,39 @@
             "uid": "ngfw_loki"
           },
           "expr": "{job=\"opnsense\",app=\"filterlog\"}",
-          "refId": "A"
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
     },
     {
-      "id": 4,
-      "title": "Suricata alerts",
-      "type": "logs",
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 9,
-        "w": 12,
-        "h": 9
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "expr": "{job=\"opnsense\",app=\"suricata\"}",
-          "refId": "A"
-        }
-      ]
-    },
-    {
-      "id": 5,
+      "id": 9,
       "title": "Unbound DNS",
       "type": "logs",
+      "gridPos": {
+        "x": 8,
+        "y": 29,
+        "w": 8,
+        "h": 10
+      },
+      "description": "Find a query, response, or resolver event.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 18,
-        "w": 12,
-        "h": 9
       },
       "targets": [
         {
@@ -130,48 +406,39 @@
             "uid": "ngfw_loki"
           },
           "expr": "{job=\"opnsense\",app=\"unbound\"}",
-          "refId": "A"
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
     },
     {
-      "id": 6,
-      "title": "Zeek protocol and connection events",
+      "id": 10,
+      "title": "Squid URL filtering records",
       "type": "logs",
+      "gridPos": {
+        "x": 16,
+        "y": 29,
+        "w": 8,
+        "h": 10
+      },
+      "description": "Check the HTTP status and proxy decision.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 18,
-        "w": 12,
-        "h": 9
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "expr": "{job=\"zeek\"}",
-          "refId": "A"
-        }
-      ]
-    },
-    {
-      "id": 7,
-      "title": "Squid URL decisions",
-      "type": "logs",
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 27,
-        "w": 12,
-        "h": 9
       },
       "targets": [
         {
@@ -180,23 +447,132 @@
             "uid": "ngfw_loki"
           },
           "expr": "{job=\"squid\"}",
-          "refId": "A"
+          "legendFormat": "",
+          "refId": "A",
+          "queryType": "range"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "enableLogDetails": true,
+        "wrapLogMessage": false,
+        "sortOrder": "Descending",
+        "dedupStrategy": "exact"
+      }
     },
     {
-      "id": 8,
-      "title": "Appliance root filesystem available",
+      "id": 15,
+      "title": "Combined event timeline",
+      "description": "Real events in a single chronological feed: Zeek, NetFlow, Squid, firewall decisions, and Unbound. Source is the job or app label. These are logged observations, not correlated sessions.",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "h": 11,
+        "w": 24
+      },
+      "datasource": {
+        "uid": "ngfw_loki",
+        "type": "loki"
+      },
+      "targets": [
+        {
+          "expr": "{job=~\"zeek|netflow|squid|opnsense\",app=~\"filterlog|unbound|^$\"}",
+          "refId": "A",
+          "datasource": {
+            "uid": "ngfw_loki",
+            "type": "loki"
+          },
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "enableLogDetails": true,
+        "showLabels": true,
+        "sortOrder": "Descending",
+        "dedupStrategy": "none",
+        "showTime": true
+      }
+    },
+    {
+      "id": 11,
+      "title": "3 · Collector capacity and integrations",
+      "type": "row",
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 12,
+      "title": "Prometheus scrape reachability",
       "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 12,
+        "h": 7
+      },
+      "description": "1 means the scrape worked; 0 means it failed. This is not a check of security enforcement.",
       "datasource": {
         "type": "prometheus",
         "uid": "ngfw_prom"
       },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "ngfw_prom"
+          },
+          "expr": "up",
+          "legendFormat": "{{job}}",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "title": "Appliance root filesystem available",
+      "type": "timeseries",
       "gridPos": {
         "x": 12,
-        "y": 27,
+        "y": 51,
         "w": 12,
-        "h": 9
+        "h": 7
+      },
+      "description": "Keep headroom for logs and flow records.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "ngfw_prom"
       },
       "targets": [
         {
@@ -205,9 +581,44 @@
             "uid": "ngfw_prom"
           },
           "expr": "node_filesystem_avail_bytes{mountpoint=\"/\"}",
-          "refId": "A"
+          "legendFormat": "Root filesystem",
+          "refId": "A",
+          "range": true,
+          "instant": false,
+          "editorMode": "code"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "Not verified in this combined view",
+      "type": "text",
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Suricata:** end-to-end alert data not verified in Grafana. **LibreNMS:** web service is responding; device polling and event delivery are not yet proven here. **Management audit:** Loki event delivery not yet verified. None of these are counted as zero or labeled healthy."
+      }
     }
   ]
 }

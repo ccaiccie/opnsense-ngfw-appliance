@@ -293,7 +293,7 @@
       "id": 10,
       "title": "Recent NetFlow records",
       "description": "Decoded rotations from the lab collector. Open NetFlow Explorer for historical volume and top IPs. No data is not proof of no traffic.",
-      "links": [{"title": "Open NetFlow Explorer", "url": "/d/ngfw-netflow/ngfw-netflow-explorer"}],
+      "links": [{"title": "Open NetFlow Explorer", "url": "/d/ngfw-netflow/ngfw-7c-netflow-explorer"}],
       "type": "logs",
       "gridPos": {
         "x": 0,
