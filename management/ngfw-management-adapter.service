@@ -1,0 +1,28 @@
+[Unit]
+Description=NGFW lab management allowlist trial adapter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/ngfw-management
+Environment=PYTHONNOUSERSITE=1
+ExecStart=/usr/bin/python3 -B -m management.apply_adapter serve
+RuntimeDirectory=ngfw-management
+RuntimeDirectoryMode=0755
+StateDirectory=ngfw-management
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=2s
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
