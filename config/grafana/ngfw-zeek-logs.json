@@ -1,9 +1,9 @@
 {
   "uid": "ngfw-zeek-logs",
   "title": "NGFW | Zeek Logs",
-  "description": "LAN-side protocol evidence from the Zeek sensor.",
+  "description": "Directional connection Sankey plus parsed LAN-side Zeek DNS, TLS, HTTP, and connection events.",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 5,
   "refresh": "30s",
   "time": {
     "from": "now-2h",
@@ -50,8 +50,169 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Zeek observes traffic on the firewall's LAN-side sensor. Open a log line to view its JSON fields. Follow the same connection across logs by matching the **uid** where present; the DNS-to-web sequence instead correlates by client and time. Zeek is a sensor, not the blocking policy. Log counts are not unique sessions."
+        "content": "Start with the Sankey: sources are on the left, destinations are on the right, and thicker links mean more Zeek connection records in the selected time range. The companion chart gives exact counts. Use the DNS, TLS, HTTP, and connection tables below to investigate and match the Zeek UID for records from the same connection. DNS and web traffic usually have different UIDs; correlate those by client IP and time. Zeek observes traffic, not policy enforcement."
       }
+    },
+    {
+      "id": 7,
+      "title": "Top 20 source → destination pairs | Sankey",
+      "type": "netsage-sankey-panel",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 15
+      },
+      "description": "Source/originator on the left; destination/responder on the right. Link width represents Zeek connection records, not bytes or packets, over the selected dashboard time range. Hover for the count.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "topk(20, sum by (source_ip, destination_ip) (count_over_time({job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} | json source_ip=\"[\\\"id.orig_h\\\"]\", destination_ip=\"[\\\"id.resp_h\\\"]\" | __error__=\"\" | source_ip!=\"\" | destination_ip!=\"\" [$__range])))",
+          "queryType": "instant",
+          "maxLines": 100,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "nodeWidth": 18,
+        "nodePadding": 10,
+        "labelSize": 13,
+        "iteration": 8,
+        "nodeColor": "dark-blue",
+        "monochrome": false,
+        "valueField": "Connections"
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value #A": 2,
+              "Value": 2,
+              "destination_ip": 1,
+              "source_ip": 0
+            },
+            "renameByName": {
+              "source_ip": "Source IP",
+              "destination_ip": "Destination IP",
+              "Value": "Connections",
+              "Value #A": "Connections"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Top 20 endpoint pairs | Counts",
+      "type": "barchart",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 12
+      },
+      "description": "Plugin-free ranking for the same directional Zeek connections. Counts show log records, not unique hosts, bytes, or packets.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "topk(20, sum by (endpoint_pair) (count_over_time({job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} | json source_ip=\"[\\\"id.orig_h\\\"]\", destination_ip=\"[\\\"id.resp_h\\\"]\" | __error__=\"\" | source_ip!=\"\" | destination_ip!=\"\" | label_format endpoint_pair=\"{{.source_ip}} → {{.destination_ip}}\" [$__range])))",
+          "queryType": "instant",
+          "maxLines": 100,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "Endpoint pair",
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        },
+        "showValue": "always"
+      },
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "Value": 1,
+              "Value #A": 1,
+              "endpoint_pair": 0
+            },
+            "renameByName": {
+              "endpoint_pair": "Endpoint pair",
+              "Value": "Connections",
+              "Value #A": "Connections"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Connections",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": 2,
@@ -59,7 +220,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 31,
         "w": 24,
         "h": 8
       },
@@ -128,98 +289,16 @@
       }
     },
     {
-      "id": 3,
-      "title": "Connections",
-      "type": "logs",
-      "gridPos": {
-        "x": 0,
-        "y": 12,
-        "w": 12,
-        "h": 10
-      },
-      "description": "Client and server IP/port, transport, byte counts, and state.",
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "expr": "{job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"}",
-          "legendFormat": "",
-          "refId": "A",
-          "queryType": "range"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showTime": true,
-        "enableLogDetails": true,
-        "wrapLogMessage": false,
-        "sortOrder": "Descending",
-        "dedupStrategy": "exact"
-      }
-    },
-    {
       "id": 4,
       "title": "DNS queries",
-      "type": "logs",
-      "gridPos": {
-        "x": 12,
-        "y": 12,
-        "w": 12,
-        "h": 10
-      },
-      "description": "Names, query types, response codes, and answers observed by the sensor.",
-      "datasource": {
-        "type": "loki",
-        "uid": "ngfw_loki"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "loki",
-            "uid": "ngfw_loki"
-          },
-          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"}",
-          "legendFormat": "",
-          "refId": "A",
-          "queryType": "range"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none"
-        },
-        "overrides": []
-      },
-      "options": {
-        "showTime": true,
-        "enableLogDetails": true,
-        "wrapLogMessage": false,
-        "sortOrder": "Descending",
-        "dedupStrategy": "exact"
-      }
-    },
-    {
-      "id": 5,
-      "title": "HTTP requests",
-      "type": "logs",
+      "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 22,
-        "w": 12,
+        "y": 39,
+        "w": 24,
         "h": 10
       },
-      "description": "HTTP host, URI, method, and status where traffic is plaintext on the sensor link.",
+      "description": "Plaintext DNS query, response code, and answers when present. Resolver cache and encrypted DNS can limit what the sensor sees.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -230,37 +309,94 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "{job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"}",
-          "legendFormat": "",
-          "refId": "A",
-          "queryType": "range"
+          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} | json query=\"query\", qtype_name=\"qtype_name\", rcode_name=\"rcode_name\", answers=\"answers\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", proto=\"proto\", uid=\"uid\" | __error__=\"\"",
+          "queryType": "range",
+          "maxLines": 100,
+          "refId": "A"
         }
       ],
       "fieldConfig": {
-        "defaults": {
-          "unit": "none"
-        },
+        "defaults": {},
         "overrides": []
       },
       "options": {
-        "showTime": true,
-        "enableLogDetails": true,
-        "wrapLogMessage": false,
-        "sortOrder": "Descending",
-        "dedupStrategy": "exact"
-      }
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Time"
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "query",
+                "qtype_name",
+                "rcode_name",
+                "answers",
+                "id.orig_h",
+                "id.resp_h",
+                "proto",
+                "uid"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "query": 1,
+              "qtype_name": 2,
+              "rcode_name": 3,
+              "answers": 4,
+              "id.orig_h": 5,
+              "id.resp_h": 6,
+              "proto": 7,
+              "uid": 8
+            },
+            "renameByName": {
+              "query": "Query name",
+              "qtype_name": "Type",
+              "rcode_name": "Response",
+              "answers": "Answers",
+              "id.orig_h": "Client IP",
+              "id.resp_h": "Resolver IP",
+              "proto": "Transport",
+              "uid": "Zeek UID"
+            }
+          }
+        }
+      ]
     },
     {
       "id": 6,
       "title": "TLS handshakes",
-      "type": "logs",
+      "type": "table",
       "gridPos": {
-        "x": 12,
-        "y": 22,
-        "w": 12,
+        "x": 0,
+        "y": 49,
+        "w": 24,
         "h": 10
       },
-      "description": "Visible handshake metadata. Encrypted URL paths and payloads are not shown.",
+      "description": "TLS version, cipher, visible SNI, endpoint and establishment. TLS does not expose encrypted URL paths; SNI can be absent.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -271,25 +407,366 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "{job=\"zeek\",filename=~\".*/ssl([.][0-9][0-9:.-]*)?[.]log\"}",
-          "legendFormat": "",
-          "refId": "A",
-          "queryType": "range"
+          "expr": "{job=\"zeek\",filename=~\".*/ssl([.][0-9][0-9:.-]*)?[.]log\"} | json server_name=\"server_name\", version=\"version\", cipher=\"cipher\", established=\"established\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", id_resp_p=\"[\\\"id.resp_p\\\"]\", uid=\"uid\" | __error__=\"\"",
+          "queryType": "range",
+          "maxLines": 100,
+          "refId": "A"
         }
       ],
       "fieldConfig": {
-        "defaults": {
-          "unit": "none"
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Time"
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
         },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "server_name",
+                "version",
+                "cipher",
+                "established",
+                "id.orig_h",
+                "id.resp_h",
+                "id.resp_p",
+                "uid"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "server_name": 1,
+              "version": 2,
+              "cipher": 3,
+              "established": 4,
+              "id.orig_h": 5,
+              "id.resp_h": 6,
+              "id.resp_p": 7,
+              "uid": 8
+            },
+            "renameByName": {
+              "server_name": "Server name (SNI)",
+              "version": "TLS version",
+              "cipher": "Cipher suite",
+              "established": "Established",
+              "id.orig_h": "Client IP",
+              "id.resp_h": "Server IP",
+              "id.resp_p": "Server port",
+              "uid": "Zeek UID"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "HTTP requests",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 24,
+        "h": 10
+      },
+      "description": "HTTP method, host, URI, response status and endpoints. Plaintext only; a missing status can mean the response was not seen.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/http([.][0-9][0-9:.-]*)?[.]log\"} | json method=\"method\", host=\"host\", uri=\"uri\", status_code=\"status_code\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", id_resp_p=\"[\\\"id.resp_p\\\"]\", uid=\"uid\" | __error__=\"\"",
+          "queryType": "range",
+          "maxLines": 100,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Time"
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "method",
+                "host",
+                "uri",
+                "status_code",
+                "id.orig_h",
+                "id.resp_h",
+                "id.resp_p",
+                "uid"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "method": 1,
+              "host": 2,
+              "uri": 3,
+              "status_code": 4,
+              "id.orig_h": 5,
+              "id.resp_h": 6,
+              "id.resp_p": 7,
+              "uid": 8
+            },
+            "renameByName": {
+              "method": "Method",
+              "host": "Host",
+              "uri": "Request URI",
+              "status_code": "Status",
+              "id.orig_h": "Client IP",
+              "id.resp_h": "Server IP",
+              "id.resp_p": "Server port",
+              "uid": "Zeek UID"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Connection details",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 69,
+        "w": 24,
+        "h": 10
+      },
+      "description": "Originator and responder endpoints, transport, service, state, byte counts, and Zeek UID. Originator does not always mean a human client.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/conn([.][0-9][0-9:.-]*)?[.]log\"} | json id_orig_h=\"[\\\"id.orig_h\\\"]\", id_orig_p=\"[\\\"id.orig_p\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", id_resp_p=\"[\\\"id.resp_p\\\"]\", proto=\"proto\", service=\"service\", conn_state=\"conn_state\", duration=\"duration\", orig_bytes=\"orig_bytes\", resp_bytes=\"resp_bytes\", uid=\"uid\" | __error__=\"\"",
+          "queryType": "range",
+          "maxLines": 100,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "desc": true,
+            "displayName": "Time"
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "Line",
+            "format": "json",
+            "replace": true,
+            "keepTime": true
+          }
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "Time",
+                "id.orig_h",
+                "id.orig_p",
+                "id.resp_h",
+                "id.resp_p",
+                "proto",
+                "service",
+                "conn_state",
+                "duration",
+                "orig_bytes",
+                "resp_bytes",
+                "uid"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "indexByName": {
+              "Time": 0,
+              "id.orig_h": 1,
+              "id.orig_p": 2,
+              "id.resp_h": 3,
+              "id.resp_p": 4,
+              "proto": 5,
+              "service": 6,
+              "conn_state": 7,
+              "duration": 8,
+              "orig_bytes": 9,
+              "resp_bytes": 10,
+              "uid": 11
+            },
+            "renameByName": {
+              "id.orig_h": "Originator IP",
+              "id.orig_p": "Originator port",
+              "id.resp_h": "Responder IP",
+              "id.resp_p": "Responder port",
+              "proto": "Transport",
+              "service": "Service",
+              "conn_state": "State",
+              "duration": "Duration (s)",
+              "orig_bytes": "Originator bytes",
+              "resp_bytes": "Responder bytes",
+              "uid": "Zeek UID"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Raw Zeek records",
+      "type": "logs",
+      "gridPos": {
+        "x": 0,
+        "y": 79,
+        "w": 24,
+        "h": 12
+      },
+      "description": "Choose Raw log type to inspect original JSON, including fields not included in the parsed tables. This panel also shows records excluded by JSON parsing.",
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "{job=\"zeek\",filename=~\".*/${log_type:regex}([.][0-9][0-9:.-]*)?[.]log\"}",
+          "queryType": "range",
+          "maxLines": 100,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
         "overrides": []
       },
       "options": {
         "showTime": true,
         "enableLogDetails": true,
-        "wrapLogMessage": false,
+        "wrapLogMessage": true,
         "sortOrder": "Descending",
-        "dedupStrategy": "exact"
+        "dedupStrategy": "none",
+        "prettifyLogMessage": true
       }
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "log_type",
+        "label": "Raw log type",
+        "type": "custom",
+        "query": "dns,ssl,http,conn",
+        "current": {
+          "text": "dns",
+          "value": "dns"
+        },
+        "options": [
+          {
+            "text": "dns",
+            "value": "dns",
+            "selected": true
+          },
+          {
+            "text": "ssl",
+            "value": "ssl",
+            "selected": false
+          },
+          {
+            "text": "http",
+            "value": "http",
+            "selected": false
+          },
+          {
+            "text": "conn",
+            "value": "conn",
+            "selected": false
+          }
+        ],
+        "multi": false,
+        "includeAll": false,
+        "hide": 0
+      }
+    ]
+  }
 }
