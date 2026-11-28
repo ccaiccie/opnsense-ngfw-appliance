@@ -1,0 +1,9 @@
+[Unit]
+Description=OPNsense firewall guest (isolated lab)
+After=local-fs.target
+[Service]
+Type=simple
+ExecStart=/opt/ngfw/scripts/firewall-lab.sh
+Restart=no
+[Install]
+WantedBy=multi-user.target

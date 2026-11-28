@@ -1,0 +1,20 @@
+[Unit]
+Description=Passive Zeek sensor on the firewall LAN tap
+After=ngfw-firewall.service
+Requires=ngfw-firewall.service
+[Service]
+Type=simple
+LogsDirectory=ngfw-zeek
+WorkingDirectory=/var/log/ngfw-zeek
+ExecStart=/opt/zeek/bin/zeek -i ngfw-lan0 local LogAscii::use_json=T
+User=ngfw-sensor
+Group=ngfw-sensor
+UMask=0027
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

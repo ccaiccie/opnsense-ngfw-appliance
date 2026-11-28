@@ -1,0 +1,1 @@
+alert http $HOME_NET any -> any 80 (msg:"NGFW local harmless validation marker"; flow:established,to_server; http.uri; content:"/ngfw-ips-marker"; startswith; sid:9900771; rev:1;)

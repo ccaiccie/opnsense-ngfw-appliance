@@ -1,0 +1,14 @@
+*.vhd
+*.vhdx
+*.qcow2
+*.img
+*.iso
+*.bz2
+*.pcap*
+*.pem
+*.key
+*.log
+.env
+secrets/
+state/
+__pycache__/
