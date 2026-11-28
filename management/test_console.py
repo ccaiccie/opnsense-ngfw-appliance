@@ -120,6 +120,7 @@ class HTTP(unittest.TestCase):
     def session_and_candidate_round_trip(self):
         self.assertEqual(self.request("/",host="wrong.example")[0],421)
         self.assertIn("Sign in",self.request("/export/0")[1])
+        self.assertIn("Sign in",self.request("/telemetry")[1])
         code,body,cookie,_=self.request("/")
         self.assertEqual(code,200)
         self.assertIn("HttpOnly",cookie)
@@ -139,6 +140,23 @@ class HTTP(unittest.TestCase):
         self.assertIn("https://grafana.example.test/d/lab",dash)
         self.assertIn("https://firewall.example.test/",dash)
         self.assertIn("SNMP polling is not verified",dash)
+        self.assertIn("https://firewall.example.test/ui/diagnostics/firewall/log",dash)
+        self.assertIn("Inline charts disabled",self.request("/telemetry",cookie=logged)[1])
+        self.server.console.telemetry=True
+        try:
+            with patch("management.app.snapshot", return_value=(3600,{"LAN receive":{3600:42}},
+                                                                 {"opnsense/filterlog":{3600:9}})) as read:
+                for _ in range(2):
+                    status, page, _, _ = self.request("/telemetry",cookie=logged)
+                    self.assertEqual(status,200)
+                    self.assertIn("https://grafana.example.test/d/ngfw-policy-threats",page)
+                    self.assertIn("42.0 bit/s",page)
+                    self.assertIn("9.0 records / 5 min",page)
+                    self.assertIn("<svg",page)
+                    self.assertIn("Collector query unavailable",page)
+                read.assert_called_once()
+        finally:
+            self.server.console.telemetry=False
         payload=representative_fields()
         payload["csrf"]=self.token(dash)
         invalid = dict(payload, mgmt_source=["0.0.0.0/0","2001:db8::5"])
@@ -206,6 +224,7 @@ class HTTP(unittest.TestCase):
             self.assertIn("Change your password",page)
             self.assertNotIn("Live management access",page)
             self.assertEqual(self.request("/export/0",cookie=token)[0],403)
+            self.assertEqual(self.request("/telemetry",cookie=token)[0],403)
             self.assertEqual(self.request("/apply-access",{"csrf":self.token(page)},token)[0],403)
             self.assertEqual(self.request("/change-password",{"csrf":"invalid"},token)[0],403)
             csrf=self.token(page)

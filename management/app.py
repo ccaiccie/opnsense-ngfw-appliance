@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, urlsplit
 from .model import Candidates, Conflict, SECTIONS, parse_profile
 from .apply_adapter import rpc
 from .audit import emit as audit
+from .telemetry import SOURCES, chart, dashboard_links, snapshot
 
 PROBES = (
     ("OPNsense HTTPS", "10.77.10.1", 443, "/", {200, 301, 302, 303}),
@@ -168,13 +169,16 @@ def unit_probe(item):
 
 
 class Console:
-    def __init__(self, state, password_verifier, pin="", tls=False, public_host="", local_units=False, adapter_socket=None, *, username, portals=None, auth_path=None, must_change_password=False):
+    def __init__(self, state, password_verifier, pin="", tls=False, public_host="", local_units=False, adapter_socket=None, *, username, portals=None, auth_path=None, must_change_password=False, telemetry=False):
         self.db = Candidates(state)
         self.verifier = password_verifier
         self.username = valid_username(username)
         self.auth_path = auth_path
         self.must_change_password = must_change_password
         self.portals = {k: portal_url(v) for k, v in (portals or {}).items() if k in dict(PORTALS)}
+        self.telemetry = telemetry
+        self.telemetry_lock = threading.Lock()
+        self.telemetry_cache = None
         self.pin = pin
         self.tls = tls
         self.public_host = public_host
@@ -233,6 +237,13 @@ class Console:
             self.sessions.clear()
             self.attempts.clear()
             audit("auth.password.rotate", "changed", self.username)
+
+    def telemetry_snapshot(self):
+        with self.telemetry_lock:
+            now = time.monotonic()
+            if self.telemetry_cache is None or now >= self.telemetry_cache[0]:
+                self.telemetry_cache = (now + 60, snapshot())
+            return self.telemetry_cache[1]
 
     def health(self):
         with self.health_lock:
@@ -296,6 +307,22 @@ def portals_panel(portals):
             action = f"<span>Unavailable</span><small>{detail}</small>"
         cards.append(f"<article><strong>{title}</strong>{action}</article>")
     return '<section class="card" id="portals"><h2>Portals</h2><p>Open an approved native console in a new tab.</p><div class="health">'+"".join(cards)+"</div></section>"
+
+
+def native_config_panel(portals):
+    url = portals.get("opnsense")
+    routes = (("Static routes", "/ui/routes"), ("Firewall aliases", "/ui/firewall/alias"),
+              ("Firewall live decisions", "/ui/diagnostics/firewall/log"),
+              ("Unbound report", "/ui/unbound/overview"), ("Traffic report", "/ui/diagnostics/traffic"))
+    if url:
+        parsed = urlsplit(url)
+        base = f"{parsed.scheme}://{parsed.netloc}"
+        links = "".join(f'<li><a target="_blank" rel="noopener noreferrer" href="{escape(base+path)}">{label}</a></li>'
+                        for label,path in routes)
+        content = f'<ul class="shortcuts">{links}</ul>'
+    else:
+        content = '<p>Native links are unavailable until the OPNsense portal is configured.</p>'
+    return '<section class="card"><h2>Native OPNsense</h2><p>Configure live interface, routing, firewall, DNS and IPS settings in OPNsense with its own sign-in. The form below is a candidate, not an OPNsense read-back.</p>'+content+'</section>'
 
 
 def apply_panel(app, csrf, revision):
@@ -411,7 +438,7 @@ class Handler(BaseHTTPRequestHandler):
                         p[key] = raw.get(key, [""])[0] == "on"
             p["management_rules"] = [{"interface": a, "source": b} for a, b in zip(raw.get("mgmt_interface", []), raw.get("mgmt_source", []))]
         csrf = escape(session["csrf"])
-        nav = '<a href="#portals">Portals</a>'+"".join(f'<a href="#{slug}">{escape(label)}</a>' for slug, label, _, _ in SECTIONS)
+        nav = '<a href="/" aria-current="page">Configuration</a><a href="/telemetry">Telemetry &amp; logs</a><a href="#portals">Portals</a>'+"".join(f'<a href="#{slug}">{escape(label)}</a>' for slug, label, _, _ in SECTIONS)
         health = "".join(f'<article><strong>{escape(r["name"])}</strong><span>{escape(r["state"])}</span><small>{escape(r["detail"])}</small></article>' for r in self.app.health())
         errmap = dict(errors or [])
         if errmap:
@@ -439,6 +466,7 @@ class Handler(BaseHTTPRequestHandler):
 <h2>Review before applying</h2><p>Saving a candidate never changes a backend. The optional adapter reports its own management-only apply state. Use native configuration and rollback workflows for all other settings.</p><p>{escape(notice)}</p>
 <a href="/export/{row['revision']}">Export this candidate (JSON)</a> · <a href="/">Latest candidate</a></section>
 {portals_panel(self.app.portals)}
+{native_config_panel(self.app.portals)}
 <section class="health" aria-label="HTTP endpoint health">{health}</section>
 <details class="card"><summary>Candidate access preview and rollback safety</summary><table><thead><tr><th>Ingress</th><th>Allowed source</th><th>Policy</th></tr></thead><tbody>{preview}</tbody></table><p>Default deny is a proposal, not evidence of applied access. Keep a separate, authenticated hypervisor/serial console and an existing management session. Back up the real policy, verify the management path from a second session, and use the native rollback if access fails. Restoring a candidate does not restore any backend.</p></details>
 {apply_panel(self.app, csrf, row["revision"])}
@@ -446,18 +474,41 @@ class Handler(BaseHTTPRequestHandler):
 </main></div>"""
         self.send(status, html_page("Overview", body))
 
+    def telemetry_page(self, session):
+        csrf = escape(session["csrf"])
+        if self.app.telemetry:
+            end, metrics, logs = self.app.telemetry_snapshot()
+            traffic = "".join(chart(label, points, end, "bit/s") for label, points in metrics.items())
+            activity = "".join(chart(label, logs.get(key), end, "records / 5 min") for key,label in SOURCES)
+            panels = (f'<h2>LAN throughput</h2><div class="trend-grid">{traffic}</div>'
+                      '<h2>Log activity by source</h2><p>These are received records, not attack or block counts. Missing samples can mean quiet traffic or missing ingestion; they are not plotted as zero.</p>'
+                      f'<div class="trend-grid">{activity}</div>')
+        else:
+            panels = '<section class="card"><h2>Inline charts disabled</h2><p>Enable the console’s local telemetry reader to show Prometheus and Loki activity here.</p></section>'
+        grafana = self.app.portals.get("grafana")
+        base = grafana.split("/d/",1)[0].rstrip("/") if grafana else None
+        body = f"""<header><div><div class="brand">NGFW / APPLIANCE</div><h1>Telemetry &amp; logs</h1></div>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{csrf}"><button class="quiet">Sign out</button></form></header>
+<div class="layout"><nav aria-label="Console sections"><a href="/">Configuration</a><a href="/telemetry" aria-current="page">Telemetry &amp; logs</a><a href="#grafana">Grafana dashboards</a></nav><main>
+<section class="card launch"><div class="kicker">Read-only · Last hour</div><h2>Traffic and security activity</h2>
+<p>Prometheus measures interfaces. Loki counts collected events. The inline summaries do not require Grafana credentials or change Grafana access. <a href="/telemetry">Refresh</a></p></section>
+{panels}<section class="card" id="grafana"><h2>Grafana dashboards</h2>{dashboard_links(base)}</section></main></div>"""
+        self.send(200, html_page("Telemetry & logs", body))
+
     def do_GET(self):
         if not self.host_ok():
             return self.send(421, "Unexpected Host.", "text/plain")
         if self.path == "/style.css":
             return self.send(200, ASSET.read_text(encoding="utf-8"), "text/css")
-        if self.path != "/" and not re.fullmatch(r"/(?:export|revision)/[0-9]{1,8}", self.path):
+        if self.path not in ("/", "/telemetry") and not re.fullmatch(r"/(?:export|revision)/[0-9]{1,8}", self.path):
             return self.send(404)
         _, session = self.who()
         if not session or not session["admin"]:
             return self.login()
         if session["restricted"]:
             return self.rotation(session, code=200 if self.path == "/" else 403)
+        if self.path == "/telemetry":
+            return self.telemetry_page(session)
         if self.path.startswith("/export/"):
             row = self.app.db.get(int(self.path.rsplit("/", 1)[1]))
             if not row:
@@ -586,6 +637,7 @@ def main():
     ap.add_argument("--presentation-host", default="", help="Explicit HTTPS host:port accepted for a management-only TLS pass-through.")
     ap.add_argument("--local-units", action="store_true", help="Read status for fixed Ubuntu service names; never changes them.")
     ap.add_argument("--apply-adapter", action="store_true", help="Use the separately installed Linux management-only trial adapter.")
+    ap.add_argument("--telemetry", action="store_true", help="Read fixed hour summaries from colocated Prometheus and Loki.")
     for slug, name in PORTALS:
         ap.add_argument(f"--portal-{slug}", type=portal_url, help=f"Operator-approved HTTPS shortcut for {name}.")
     args = ap.parse_args()
@@ -638,7 +690,7 @@ def main():
     except (OSError, ValueError) as err:
         ap.error(str(err))
     portals = {key: getattr(args, "portal_"+key) for key, _ in PORTALS if getattr(args, "portal_"+key)}
-    console = Console(state/"candidates.sqlite", (bytes.fromhex(cred["salt"]), bytes.fromhex(cred["verifier"])), pin, bool(args.cert), args.presentation_host, args.local_units, Path("/run/ngfw-management/apply.sock") if args.apply_adapter else None, username=cred["username"], portals=portals, auth_path=auth, must_change_password=cred["must_change_password"])
+    console = Console(state/"candidates.sqlite", (bytes.fromhex(cred["salt"]), bytes.fromhex(cred["verifier"])), pin, bool(args.cert), args.presentation_host, args.local_units, Path("/run/ngfw-management/apply.sock") if args.apply_adapter else None, username=cred["username"], portals=portals, auth_path=auth, must_change_password=cred["must_change_password"], telemetry=args.telemetry)
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     srv.console = console
     if args.cert:

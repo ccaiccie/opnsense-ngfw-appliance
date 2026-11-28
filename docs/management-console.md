@@ -64,6 +64,41 @@ Default off. The adapter is restricted to the isolated Ubuntu appliance **previe
 
 The tests cover the GUI's HTTP controls and adapter policy generation/validation/state machine with a fake runner. They do not invoke nft, enable a guest listener, or verify kernel ingress filtering. Before using the adapter, run a separate lab acceptance test of real IPv4/IPv6 rules, timeout, restart recovery, existing TCP removal, and preservation of rescue access.
 
+## Configuration, telemetry and Grafana
+
+Start at the authenticated appliance console. **Configuration** shows candidate
+profiles, management ingress actions and native OPNsense shortcuts. **Telemetry
+& logs** provides read-only LAN throughput and received log counts, plus deep
+links to Overview, Policy & Threats, Traffic & Applications, Zeek Logs, NetFlow
+Explorer and Collector Health. Browsing raw log entries or changing firewall
+configuration retains the corresponding native sign-in.
+
+Enable inline summaries with the console's `--telemetry` flag. It needs the
+existing localhost Prometheus (9090) and Loki (3100) listeners on the same
+machine. Its fixed allowlisted queries cover the last 12 completed five-minute
+intervals and are cached for 60 seconds. A collector error says unavailable;
+no returned samples are not shown as zero. Raw log messages, backend label
+values and query controls are not exposed through the console, and no collector
+port, Grafana anonymous access, iframe embedding or extra credential is needed.
+Set `--portal-grafana https://grafana.example.test:13000/` to match the
+browser-reachable HTTPS Grafana base URL (include a configured Grafana subpath,
+if any). The deep-link UIDs must match the provisioned dashboards. To verify:
+log in to the console, open Telemetry & logs, confirm a recent traffic sample
+and a newly collected log event with a completed interval, then open Policy &
+Threats and verify the underlying records after Grafana sign-in.
+
+The native OPNsense Reporting menu is an optional separate integration.
+OPNsense documents module-provided
+[Menu.xml and ACL files](https://docs.opnsense.org/development/examples/helloworld.html#plugin-to-the-menu-system).
+Its [Core menu source](https://github.com/opnsense/core/blob/master/src/opnsense/mvc/app/models/OPNsense/Core/Menu/Menu.xml)
+includes the Reporting node and external HTTPS link syntax. If a reverse link
+is desired, use a version-matched packaged module registered under Reporting
+with a minimal privilege-scoped local page linking to the appliance telemetry
+URL. Test separately on the target OPNsense version and with a non-admin
+before installing. Do not hand-edit Core XML, bypass either portal's
+authentication, or depend on a cross-origin iframe. No reverse link is
+installed by this change.
+
 ## Management audit logs
 
 The console emits one JSON event per line to stdout (the service journal under
