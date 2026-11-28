@@ -3,7 +3,7 @@
   "title": "NGFW | Zeek Logs",
   "description": "Directional connection Sankey plus parsed LAN-side Zeek DNS, TLS, HTTP, and connection events.",
   "schemaVersion": 39,
-  "version": 10,
+  "version": 11,
   "refresh": "30s",
   "time": {
     "from": "now-2h",
@@ -761,7 +761,8 @@
               "id.orig_h": "Client IP",
               "id.resp_h": "Server IP",
               "id.resp_p": "Server port",
-              "uid": "Zeek UID"
+              "uid": "Zeek UID",
+              "method": "Method"
             }
           }
         }
