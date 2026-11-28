@@ -190,6 +190,22 @@ class HTTP(unittest.TestCase):
         self.assertEqual(self.request("/logout",{"csrf":payload["csrf"]},logged)[0],303)
         self.assertIn("Sign in",self.request("/",cookie=logged)[1])
 
+    def test_login_form_stays_valid_across_tabs_and_recovers_missing_cookie(self):
+        _, first, initial, _ = self.request("/")
+        initial = initial.split(";")[0]
+        _, second, cookie, _ = self.request("/telemetry", cookie=initial)
+        self.assertEqual(cookie.split(";")[0], initial)
+        self.assertEqual(self.token(first), self.token(second))
+        payload = {"csrf": self.token(first), "username": "admin", "password": self.password}
+        with patch.object(self.server.console, "verify") as verify:
+            status, recovery, cookie, _ = self.request("/login", payload)
+            self.assertEqual(status, 403)
+            self.assertIn("This form is out of date.", recovery)
+            self.assertNotIn(self.password, recovery)
+            verify.assert_not_called()
+        payload["csrf"] = self.token(recovery)
+        self.assertEqual(self.request("/login", payload, cookie.split(";")[0])[0], 303)
+
     def test_legacy_migration_rotation_and_restart(self):
         d=Path(self.directory.name)
         verifier_path=d/"password-verifier.json"
@@ -226,7 +242,11 @@ class HTTP(unittest.TestCase):
             self.assertEqual(self.request("/export/0",cookie=token)[0],403)
             self.assertEqual(self.request("/telemetry",cookie=token)[0],403)
             self.assertEqual(self.request("/apply-access",{"csrf":self.token(page)},token)[0],403)
-            self.assertEqual(self.request("/change-password",{"csrf":"invalid"},token)[0],403)
+            status, recovery, _, _ = self.request("/change-password",{"csrf":"invalid"},token)
+            self.assertEqual(status,403)
+            self.assertIn("This form is out of date.", recovery)
+            self.assertIn('action="/change-password"', recovery)
+            self.assertTrue(read_verifier(verifier_path)["must_change_password"])
             csrf=self.token(page)
             self.assertEqual(self.request("/change-password",{"csrf":csrf,"new_password":"short","repeat_password":"short"},token)[0],422)
             self.assertEqual(self.request("/change-password",{"csrf":csrf,"new_password":self.password,"repeat_password":self.password},token)[0],422)

@@ -399,7 +399,9 @@ class Handler(BaseHTTPRequestHandler):
         return len(self.headers.get_all("Host") or []) == 1 and host in {f"localhost:{port}", f"127.0.0.1:{port}", self.app.public_host} and bool(host)
 
     def login(self, note="", code=200):
-        token, session = self.app.session("", create=True)
+        token, session = self.who()
+        if not session or session["admin"]:
+            token, session = self.app.session("", create=True)
         page = html_page("Sign in", f"""<main class="login"><div class="brand">NGFW / APPLIANCE</div>
 <h1>Management console</h1><p>Sign in to review the lab and stage a configuration candidate.</p>
 <p class="error" role="alert">{escape(note)}</p><form action="/login" method="post">
@@ -536,6 +538,12 @@ class Handler(BaseHTTPRequestHandler):
         token, session = self.who()
         one = lambda k, default="": form.get(k, [default])[0] if len(form.get(k,[default])) == 1 else default
         if not session or not hmac.compare_digest(session["csrf"].encode(), one("csrf").encode()):
+            note = "This form is out of date. Please enter your details again below."
+            if self.path in ("/login", "/change-password"):
+                if session and session["restricted"]:
+                    return self.rotation(session, note, 403)
+                if not session or not session["admin"]:
+                    return self.login(note, 403)
             return self.send(403, "Session or CSRF verification failed.", "text/plain")
         if self.path == "/login":
             with self.app.lock:
