@@ -3,7 +3,7 @@
   "title": "NGFW | Zeek Logs",
   "description": "Directional connection Sankey plus parsed LAN-side Zeek DNS, TLS, HTTP, and connection events.",
   "schemaVersion": 39,
-  "version": 6,
+  "version": 8,
   "refresh": "30s",
   "time": {
     "from": "now-2h",
@@ -50,7 +50,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "Choose **Log type** to update the **Sankey**, **Counts** chart and **Raw Zeek records** together. Source IPs are on the left, destinations on the right. Thicker links mean more records of the selected type. Choose **conn** for connection counts; **dns**, **ssl**, and **http** count DNS, TLS, and HTTP events. The four parsed tables below stay visible for side-by-side investigation. Match the Zeek UID for records from the same connection, or use client IP and time to trace DNS to web traffic."
+        "content": "Choose **Log type** to update the **Sankey**, **Counts** chart and **Raw Zeek records** together. Source IPs are on the left, destinations on the right. Thicker links mean more records of the selected type. Choose **conn** for connection counts; **dns**, **ssl**, and **http** count DNS, TLS, and HTTP events. Use **DNS record contains** to filter the DNS graphs and table together. The four parsed tables below stay visible for side-by-side investigation. Match the Zeek UID for records from the same connection, or use client IP and time to trace DNS to web traffic."
       }
     },
     {
@@ -289,16 +289,149 @@
       }
     },
     {
+      "id": 10,
+      "title": "DNS queries over time by record type",
+      "type": "timeseries",
+      "description": "Number of matching Zeek DNS records in the trailing five minutes, grouped by DNS query type (A, AAAA, and others).",
+      "gridPos": {
+        "h": 10,
+        "y": 39,
+        "x": 0,
+        "w": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "queryType": "range",
+          "refId": "A",
+          "legendFormat": "{{record_type}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "sum by (record_type) (count_over_time({job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} |= ${dns_search:doublequote} | json record_type=\"qtype_name\" | __error__=\"\" | record_type!=\"\" [5m]))"
+        }
+      ],
+      "fieldConfig": {
+        "overrides": [],
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0
+        }
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "placement": "bottom",
+          "showLegend": true,
+          "displayMode": "list"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "title": "Top 20 queried DNS names",
+      "type": "barchart",
+      "description": "Frequency of the queried names within the same search and time range as the DNS table. Counts represent Zeek DNS records.",
+      "gridPos": {
+        "h": 10,
+        "y": 39,
+        "x": 12,
+        "w": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "ngfw_loki"
+      },
+      "targets": [
+        {
+          "queryType": "instant",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "ngfw_loki"
+          },
+          "expr": "topk(20, sum by (dns_name) (count_over_time({job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} |= ${dns_search:doublequote} | json dns_name=\"query\" | __error__=\"\" | dns_name!=\"\" [$__range])))"
+        }
+      ],
+      "fieldConfig": {
+        "overrides": [],
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0
+        }
+      },
+      "options": {
+        "xField": "Queried name",
+        "legend": {
+          "showLegend": false
+        },
+        "orientation": "horizontal",
+        "showValue": "always",
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "transformations": [
+        {
+          "options": {
+            "mode": "columns"
+          },
+          "id": "labelsToFields"
+        },
+        {
+          "options": {},
+          "id": "merge"
+        },
+        {
+          "options": {
+            "renameByName": {
+              "Value": "DNS records",
+              "dns_name": "Queried name",
+              "Value #A": "DNS records"
+            },
+            "indexByName": {
+              "Value": 1,
+              "dns_name": 0,
+              "Value #A": 1
+            },
+            "excludeByName": {
+              "Time": true
+            }
+          },
+          "id": "organize"
+        },
+        {
+          "options": {
+            "sort": [
+              {
+                "field": "DNS records",
+                "desc": true
+              }
+            ]
+          },
+          "id": "sortBy"
+        }
+      ]
+    },
+    {
       "id": 4,
       "title": "DNS queries",
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 49,
         "w": 24,
         "h": 10
       },
-      "description": "Plaintext DNS query, response code, and answers when present. Resolver cache and encrypted DNS can limit what the sensor sees.",
+      "description": "Parsed DNS records matching the DNS record search and time range. Graphs aggregate matching records across the range; this table shows the most recent matching rows.",
       "datasource": {
         "type": "loki",
         "uid": "ngfw_loki"
@@ -309,7 +442,7 @@
             "type": "loki",
             "uid": "ngfw_loki"
           },
-          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} | json query=\"query\", qtype_name=\"qtype_name\", rcode_name=\"rcode_name\", answers=\"answers\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", proto=\"proto\", uid=\"uid\" | __error__=\"\"",
+          "expr": "{job=\"zeek\",filename=~\".*/dns([.][0-9][0-9:.-]*)?[.]log\"} |= ${dns_search:doublequote} | json query=\"query\", qtype_name=\"qtype_name\", rcode_name=\"rcode_name\", answers=\"answers\", id_orig_h=\"[\\\"id.orig_h\\\"]\", id_resp_h=\"[\\\"id.resp_h\\\"]\", proto=\"proto\", uid=\"uid\" | __error__=\"\"",
           "queryType": "range",
           "maxLines": 100,
           "refId": "A"
@@ -392,7 +525,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 59,
         "w": 24,
         "h": 10
       },
@@ -490,7 +623,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 59,
+        "y": 69,
         "w": 24,
         "h": 10
       },
@@ -588,7 +721,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 69,
+        "y": 79,
         "w": 24,
         "h": 10
       },
@@ -695,7 +828,7 @@
       "type": "logs",
       "gridPos": {
         "x": 0,
-        "y": 79,
+        "y": 89,
         "w": 24,
         "h": 12
       },
@@ -766,6 +899,19 @@
         "multi": false,
         "includeAll": false,
         "hide": 0
+      },
+      {
+        "name": "dns_search",
+        "label": "DNS record contains",
+        "type": "textbox",
+        "query": "",
+        "current": {
+          "value": "",
+          "text": ""
+        },
+        "options": [],
+        "hide": 0,
+        "description": "Optional literal term applied to the DNS graphs and table. Press Enter to apply. Leave blank for all DNS records."
       }
     ]
   }
