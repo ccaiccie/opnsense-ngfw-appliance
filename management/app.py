@@ -237,7 +237,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
-        self.send_header("Referrer-Policy", "no-referrer")
+        # Same-origin navigational POSTs must not be given an opaque/null Origin.
+        self.send_header("Referrer-Policy", "same-origin")
         if cookies is not None:
             self.send_header("Set-Cookie", cookies)
         if location:
