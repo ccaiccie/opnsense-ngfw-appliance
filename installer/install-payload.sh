@@ -13,6 +13,7 @@ test -x "$target/bin/bash"
 test -f "$payload/SHA256SUMS"
 test -f "$payload/runtime/opnsense.qcow2"
 test -f "$payload/runtime/firstboot.sh"
+test -f "$payload/runtime/config/management/app.py"
 test -f "$payload/apt/ngfw-repo.gpg"
 test -f "$payload/apt/dists/noble/InRelease"
 test -f "$payload/apt/install-package-list.txt"
@@ -64,5 +65,9 @@ curtin in-target --target="$target" -- bash -eu -c '
   systemctl --root=/ mask alloy.service docker.service docker.socket grafana-server.service \
     loki.service prometheus.service prometheus-node-exporter.service squid.service \
     zeek.service nfdump.service nfdump@default.service
+  # Prevent installer networking from becoming appliance networking by default.
+  # A later role-assignment workflow must opt in from the local console.
+  systemctl --root=/ mask systemd-networkd.service systemd-networkd.socket \
+    systemd-networkd-wait-online.service NetworkManager.service ssh.service ssh.socket
   printf "%s\n" pending-local-enrollment > /var/lib/ngfw/firstboot.state
 '

@@ -21,6 +21,12 @@ The script resolves from an empty package status so it doesn't omit libraries al
 
 An optional root-owned `NGFW_BUILD_APT_CACHE` can save repeat downloads. The script reuses only files selected by APT whose size and SHA-256 match the authenticated package metadata. The lab test built a signed repository with 287 package archives, and the offline APT solver accepted all 25 requested pinned packages and their dependencies.
 
+## Offline enrollment checkpoint
+
+The integration test payload stages installer/firstboot.sh as /opt/ngfw/runtime/firstboot.sh and installs the management application code without a running service. At the installed system's local text or hypervisor serial console, use sudo /opt/ngfw/runtime/firstboot.sh status to see the lock state. Use sudo /opt/ngfw/runtime/firstboot.sh enroll-console to enter a unique management bootstrap password at the hidden prompt. SSH and remote shell enrollment are intentionally rejected. The script stores only the local password verifier and requires a password change before management access when the console is eventually enabled.
+
+Enrollment leaves the system in console-enrolled-runtime-locked. It does not start the stock OPNsense guest, enable network managers or SSH, attach WAN/LAN interfaces, load LibreNMS, or expose other services. Keep physical network cables disconnected until explicit interface assignment and commissioning are implemented and validated. This is an installer-integration checkpoint, not a ready-to-run firewall image.
+
 ## Must pass before distributing the installer
 
 - The installer boots from virtual removable media in the firmware mode the Dell supports; UEFI and legacy BIOS are different tests.
