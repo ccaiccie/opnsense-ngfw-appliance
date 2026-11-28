@@ -29,7 +29,7 @@ LIMIT = 8192
 TRIAL_SECONDS = 90
 RESCUE = frozenset(("lo", "labmgmt0", "ngfw-lan", "ngfw-wan"))
 PREVIEW = frozenset(("labreview0",))
-RESERVED_PORTS = frozenset((8744, 13000, 18443))
+RESERVED_PORTS = frozenset((8744, 13000, 18443, 18444))
 
 
 def validate_policy(rules, managed):
@@ -55,7 +55,7 @@ def root_options(settings):
     if not isinstance(interfaces, list) or not interfaces or any(type(n) is not str or interface(n) not in PREVIEW or n in RESCUE for n in interfaces) or len(set(interfaces)) != len(interfaces):
         raise ValueError("This lab adapter only manages labreview0; rescue and data interfaces are forbidden.")
     if not isinstance(ports, list) or not ports or any(type(n) is not int or n not in RESERVED_PORTS for n in ports) or len(set(ports)) != len(ports):
-        raise ValueError("Ports must be a subset of 8744, 13000, 18443.")
+        raise ValueError("Ports must be a subset of 8744, 13000, 18443, 18444.")
     return settings["client_uid"], settings["socket_gid"], tuple(interfaces), tuple(sorted(ports)), validate_policy(settings["baseline"], interfaces)
 
 

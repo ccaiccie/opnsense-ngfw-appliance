@@ -42,7 +42,7 @@ Default off. The adapter is restricted to the isolated Ubuntu appliance **previe
      "client_uid": 1800,
      "socket_gid": 1800,
      "interfaces": ["labreview0"],
-     "tcp_ports": [8744, 13000, 18443],
+     "tcp_ports": [8744, 13000, 18443, 18444],
      "baseline": [{"interface": "labreview0", "source": "192.0.2.27/32"}]
    }
    ```
