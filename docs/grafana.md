@@ -14,6 +14,7 @@ Grafana is the viewing layer. Prometheus scrapes metrics, Loki stores logs sent 
 | Traffic & Applications | [ngfw-traffic-applications.json](../config/grafana/ngfw-traffic-applications.json) | Prometheus, Loki |
 | Policy & Threats | [ngfw-policy-threats.json](../config/grafana/ngfw-policy-threats.json) | Loki |
 | Collector Health | [ngfw-collector-health.json](../config/grafana/ngfw-collector-health.json) | Prometheus, Loki |
+| NetFlow Explorer | [ngfw-netflow.json](../config/grafana/ngfw-netflow.json) | Loki |
 
 The dashboards use the existing provisioned data source UIDs `ngfw_prom` and `ngfw_loki`. The existing file provider reads `/var/lib/grafana/ngfw-dashboards` and displays the JSON files in **NGFW**. Put the JSON files beside the existing dashboard on the Grafana host (or in the build source mapped to that provider path); keep the repository JSON as the source of truth. See [Grafana file provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/).
 
@@ -36,7 +37,6 @@ If a Zeek filename query is empty, try `{job="zeek"}` and expand the stream labe
 
 ## Feeds not assumed to be live
 
-- **NetFlow:** A separate collector must accept and decode exports, then make records or metrics available to Grafana. The pending log view looks for `{job="netflow"}`; it does not check the UDP receiver. Verify collector decode independently, then verify the same sample in the configured Grafana data source before declaring the feed live.
 - **LibreNMS:** Its dashboard and device polling are separate from the optional Loki event view `{job="librenms"}`. Verify monitoring in LibreNMS and separately forward an event before declaring this panel live.
 - **Unified-console audit:** The optional Loki view `{job="console"}` only shows forwarded events. A local audit record is not evidence of Grafana delivery. Do not forward credentials, session tokens, or sensitive request bodies.
 

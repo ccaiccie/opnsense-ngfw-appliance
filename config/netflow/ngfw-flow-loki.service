@@ -1,0 +1,19 @@
+[Unit]
+Description=Publish rotated NetFlow records to local Loki
+After=ngfw-flow.service loki.service
+ConditionPathIsDirectory=/var/lib/ngfw-flow
+
+[Service]
+Type=oneshot
+User=ngfw-flow
+Group=ngfw-flow
+Environment=TZ=UTC
+StateDirectory=ngfw-flow-loki
+StateDirectoryMode=0750
+ExecStart=/usr/bin/python3 /opt/ngfw/netflow-to-loki.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressDeny=any
+IPAddressAllow=localhost

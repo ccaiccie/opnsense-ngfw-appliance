@@ -4,7 +4,7 @@
   "id": null,
   "uid": "ngfw-traffic-applications",
   "title": "NGFW | Traffic & Applications",
-  "description": "Cross-check host interface counters against Zeek-observed application activity. NetFlow is a separate, pending dashboard feed.",
+  "description": "Cross-check host interface counters against Zeek-observed application activity and decoded NetFlow records.",
   "style": "light",
   "tags": [
     "NGFW"
@@ -279,7 +279,7 @@
     {
       "id": 9,
       "type": "row",
-      "title": "Flow records | Grafana feed pending",
+      "title": "Flow records",
       "collapsed": false,
       "panels": [],
       "gridPos": {
@@ -291,8 +291,9 @@
     },
     {
       "id": 10,
-      "title": "NetFlow collector view (pending wiring)",
-      "description": "Reserved for validated collector records. Appliance NetFlow export and persistence do not automatically create a Loki stream. No data is not proof of no traffic.",
+      "title": "Recent NetFlow records",
+      "description": "Decoded rotations from the lab collector. Open NetFlow Explorer for historical volume and top IPs. No data is not proof of no traffic.",
+      "links": [{"title": "Open NetFlow Explorer", "url": "/d/ngfw-netflow/ngfw-netflow-explorer"}],
       "type": "logs",
       "gridPos": {
         "x": 0,
