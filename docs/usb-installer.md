@@ -9,6 +9,18 @@ The release target is an amd64 hybrid installer ISO, **not** a raw disk or a Hyp
 3. A payload folder must contain SHA256SUMS and install-payload.sh. The latter verifies the manifest, checks that /target is a mounted installation root, and uses curtin to install the bundle into that root. First boot stops at secure local interface enrollment. No external WAN is enabled by default.
 4. Run the ISO composer only in the build workspace. Check the ISO hybrid boot metadata and publish an external SHA-256 for the exact release bytes.
 
+### Build the offline APT repository
+
+In the isolated Noble amd64 builder, configure and authenticate the approved Ubuntu, Grafana and Zeek package sources and refresh their package indexes. Install the builder tools `apt-utils` and GnuPG there, not on the target. Use a dedicated private signing key in a mode-0700 GnuPG directory outside the payload. The following downloads (but does not install) selected packages and their dependencies:
+
+```sh
+sudo bash scripts/stage-offline-apt.sh /build/ngfw-payload/apt /root/ngfw-apt-signing SIGNER_FINGERPRINT
+```
+
+The script resolves from an empty package status so it doesn't omit libraries already cached on the builder, pins the requested package versions, signs an `InRelease` index, then resolves the same packages again using only the signed local repository. Only the public key belongs in the payload. Keep the private key and revocation material out of the ISO and Git. This is a closure check, not proof that the selected Ubuntu installer image and all package maintainer scripts work together in an offline install. The installer blocks immediate package service starts and masks the stack's default listeners until local enrollment establishes restricted bindings and unique credentials.
+
+An optional root-owned `NGFW_BUILD_APT_CACHE` can save repeat downloads. The script reuses only files selected by APT whose size and SHA-256 match the authenticated package metadata. The lab test built a signed repository with 287 package archives, and the offline APT solver accepted all 25 requested pinned packages and their dependencies.
+
 ## Must pass before distributing the installer
 
 - The installer boots from virtual removable media in the firmware mode the Dell supports; UEFI and legacy BIOS are different tests.

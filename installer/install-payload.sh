@@ -39,8 +39,30 @@ curtin in-target --target="$target" -- bash -eu -c '
   printf "%s\n" "deb [signed-by=/opt/ngfw/offline/ngfw-repo.gpg] file:/opt/ngfw/offline noble main" > "$sourcefile"
   declare -a opts=(-o "Dir::Etc::sourcelist=$sourcefile" -o "Dir::Etc::sourceparts=-" -o "APT::Update::Error-Mode=any")
   export DEBIAN_FRONTEND=noninteractive
+  policy=/usr/sbin/policy-rc.d
+  policy_backup=$(mktemp -d /var/tmp/ngfw-policy.XXXXXXXX)
+  restore_policy() {
+    if [[ -e "$policy_backup/original" || -L "$policy_backup/original" ]]; then
+      mv -fT -- "$policy_backup/original" "$policy"
+    else
+      rm -f -- "$policy"
+    fi
+    rmdir -- "$policy_backup"
+  }
+  if [[ -e "$policy" || -L "$policy" ]]; then
+    cp -a -- "$policy" "$policy_backup/original"
+  fi
+  trap restore_policy EXIT
+  printf "%s\n" "#!/bin/sh" "exit 101" > "$policy_backup/deny"
+  chmod 0755 "$policy_backup/deny"
+  mv -fT -- "$policy_backup/deny" "$policy"
   apt-get "${opts[@]}" update
   apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}"
   test -z "$(dpkg --audit)"
+  # Keep vendor-default listeners offline until local enrollment installs
+  # and validates our restricted bindings and credentials.
+  systemctl --root=/ mask alloy.service docker.service docker.socket grafana-server.service \
+    loki.service prometheus.service prometheus-node-exporter.service squid.service \
+    zeek.service nfdump.service nfdump@default.service
   printf "%s\n" pending-local-enrollment > /var/lib/ngfw/firstboot.state
 '
