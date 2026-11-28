@@ -1,0 +1,42 @@
+%YAML 1.1
+---
+# OPNsense adds conf.d YAML after the main file. An outputs sequence is
+# replaced rather than appended. Preserve the local operational EVE outputs.
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      types:
+        - alert:
+            tagged-packets: yes
+        - anomaly:
+            enabled: yes
+        - drop:
+            alerts: yes
+            flows: start
+        - ssh
+  - eve-log:
+      enabled: yes
+      filetype: syslog
+      identity: suricata
+      facility: local5
+      level: Info
+      types:
+        - alert:
+            metadata: yes
+            tagged-packets: yes
+  - eve-log:
+      enabled: yes
+      filetype: syslog
+      identity: suricata-app
+      facility: local5
+      level: Info
+      types:
+        - flow
+  - stats:
+      enabled: yes
+      filename: stats.log
+      append: yes
+      totals: yes
+      threads: no

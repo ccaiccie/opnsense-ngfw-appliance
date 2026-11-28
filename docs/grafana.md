@@ -32,7 +32,8 @@ In **Explore**, select the provisioned Loki data source, use the table to run on
 | Zeek TLS | `{job="zeek",filename=~".*/ssl[.]log"}` | Open a permitted HTTPS site from that same endpoint. Find TLS connection metadata, not the URL path. |
 | OPNsense firewall | `{job="opnsense",app="filterlog"}` | Generate traffic matching an existing logged pass or block rule. Verify action, time, and interface. |
 | Unbound | `{job="opnsense",app="unbound"}` | Query the lab resolver and confirm the expected message type is enabled. Query logging need not be enabled by default. |
-| Suricata | `{job="opnsense",app="suricata"}` | Match an authorized, harmless lab test rule or correlate an existing event with the Suricata interface. A status message is not an alert. |
+| Suricata application flows | `{job="opnsense",app="suricata-app"} \| json kind="event_type" \| __error__="" \| kind="flow"` | Find the protocol and endpoints on a real [passive LAN flow](suricata-visibility.md). This is not an alert or an IPS drop. |
+| Suricata alerts | `{job="opnsense",app="suricata"}` | Match an authorized, harmless lab test rule or correlate an existing event with the Suricata interface. A status message is not an alert. |
 | Squid | `{job="squid"}` | Browse through the configured lab proxy. Compare allowed and denied requests against existing proxy policy. |
 
 If a Zeek filename query is empty, try `{job="zeek"}` and expand the stream labels to confirm `filename` and which files actually exist. If one OPNsense application is missing, check `{job="opnsense"}`, the firewall's local logs, and the forwarded syslog application label before changing the dashboard. If all sources are absent, check Alloy reception and Loki ingestion. In Prometheus Explore, start with `up{job=~"prometheus|appliance|loki"}`: zero means a failed scrape, while no series calls for checking the exporter and scrape configuration.

@@ -257,12 +257,88 @@
       }
     },
     {
+      "id": 16,
+      "title": "Suricata application protocols / 5 min (passive LAN)",
+      "description": "Classifies protocols reported in native EVE flow records. Counts flows as exported, not unique users or branded apps. Unclassified flows remain in the raw view.",
+      "type": "timeseries",
+      "gridPos": {
+        "w": 12,
+        "x": 0,
+        "y": 20,
+        "h": 9
+      },
+      "datasource": {
+        "uid": "ngfw_loki",
+        "type": "loki"
+      },
+      "targets": [
+        {
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "uid": "ngfw_loki",
+            "type": "loki"
+          },
+          "legendFormat": "{{protocol}}",
+          "expr": "sum by (protocol) (count_over_time({job=\"opnsense\",app=\"suricata-app\"} | json protocol=\"app_proto\", kind=\"event_type\" | __error__=\"\" | kind=\"flow\" | protocol != \"\" [5m]))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "title": "Suricata EVE flow records",
+      "description": "Expand EVE to see original client/server IPs and ports, app_proto and flow counters. This sensor cannot decrypt HTTPS payloads or determine an IPS block.",
+      "type": "logs",
+      "gridPos": {
+        "w": 12,
+        "x": 12,
+        "y": 20,
+        "h": 9
+      },
+      "datasource": {
+        "uid": "ngfw_loki",
+        "type": "loki"
+      },
+      "targets": [
+        {
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "uid": "ngfw_loki",
+            "type": "loki"
+          },
+          "expr": "{job=\"opnsense\",app=\"suricata-app\"} | json protocol=\"app_proto\", kind=\"event_type\" | __error__=\"\" | kind=\"flow\""
+        }
+      ],
+      "options": {
+        "enableLogDetails": true,
+        "sortOrder": "Descending",
+        "showTime": true
+      }
+    },
+    {
       "id": 6,
       "title": "2 · Firewall, DNS, and URL filtering",
       "type": "row",
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 29,
         "w": 24,
         "h": 1
       },
@@ -275,7 +351,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 30,
         "w": 24,
         "h": 8
       },
@@ -349,7 +425,7 @@
       "type": "logs",
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 38,
         "w": 8,
         "h": 10
       },
@@ -390,7 +466,7 @@
       "type": "logs",
       "gridPos": {
         "x": 8,
-        "y": 29,
+        "y": 38,
         "w": 8,
         "h": 10
       },
@@ -431,7 +507,7 @@
       "type": "logs",
       "gridPos": {
         "x": 16,
-        "y": 29,
+        "y": 38,
         "w": 8,
         "h": 10
       },
@@ -469,11 +545,11 @@
     {
       "id": 15,
       "title": "Combined event timeline",
-      "description": "Real events in a single chronological feed: Zeek, NetFlow, Squid, firewall decisions, and Unbound. Source is the job or app label. These are logged observations, not correlated sessions.",
+      "description": "Real events in a single chronological feed: Zeek, NetFlow, Suricata, Squid, firewall decisions, and Unbound. Source is the job or app label. These are logged observations, not correlated sessions.",
       "type": "logs",
       "gridPos": {
         "x": 0,
-        "y": 39,
+        "y": 48,
         "h": 11,
         "w": 24
       },
@@ -483,7 +559,7 @@
       },
       "targets": [
         {
-          "expr": "{job=~\"zeek|netflow|squid|opnsense\",app=~\"filterlog|unbound|^$\"}",
+          "expr": "{job=~\"zeek|netflow|squid|opnsense\",app=~\"filterlog|unbound|suricata-app|suricata|^$\"}",
           "refId": "A",
           "datasource": {
             "uid": "ngfw_loki",
@@ -506,7 +582,7 @@
       "type": "row",
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 59,
         "w": 24,
         "h": 1
       },
@@ -519,7 +595,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 60,
         "w": 12,
         "h": 7
       },
@@ -565,7 +641,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 12,
-        "y": 51,
+        "y": 60,
         "w": 12,
         "h": 7
       },
@@ -611,13 +687,13 @@
       "type": "text",
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 67,
         "w": 24,
         "h": 4
       },
       "options": {
         "mode": "markdown",
-        "content": "**Suricata:** end-to-end alert data not verified in Grafana. **LibreNMS:** web service is responding; device polling and event delivery are not yet proven here. **Management audit:** Loki event delivery not yet verified. None of these are counted as zero or labeled healthy."
+        "content": "**Suricata is passive:** application visibility is enabled; IPS blocking is not enabled or verified. **LibreNMS:** web service is responding; device polling and event delivery are not yet proven here. **Management audit:** Loki event delivery not yet verified. None of these are counted as zero or labeled healthy."
       }
     }
   ]
